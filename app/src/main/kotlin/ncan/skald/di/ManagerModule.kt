@@ -36,6 +36,7 @@ import ncan.skald.domain.manager.ui.ShareManager
 import ncan.skald.domain.manager.ui.SnackBarManager
 import ncan.skald.domain.server.MultipleMusicServerFactory
 import ncan.skald.domain.server.MusicServerFactory
+import ncan.skald.domain.server.audiobookshelf.AudiobookshelfMusicServerFactory
 import ncan.skald.domain.server.jellyfin.JellyfinMusicServerFactory
 import ncan.skald.domain.server.navidrome.NavidromeMusicServerFactory
 import ncan.skald.domain.server.subsonic.SubsonicMusicServerFactory
@@ -69,6 +70,7 @@ val managerModule = module {
 	singleOf(::SnackBarManager)
 	singleOf(::StorageManager)
 	singleOf(::StreamCacheManager)
+	singleOf(::AudiobookshelfMusicServerFactory)
 	singleOf(::JellyfinMusicServerFactory)
 	singleOf(::NavidromeMusicServerFactory)
 	singleOf(::SubsonicMusicServerFactory)
@@ -76,7 +78,8 @@ val managerModule = module {
 		MultipleMusicServerFactory(
 			navidromeFactory = get(),
 			subsonicFactory = get(),
-			jellyfinFactory = get()
+			jellyfinFactory = get(),
+			audiobookshelfFactory = get()
 		)
 	}
 	singleOf(::SyncActionProcessor)

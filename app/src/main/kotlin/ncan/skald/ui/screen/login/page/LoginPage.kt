@@ -181,6 +181,8 @@ fun LoginPage(
 					Crossfade(targetState = viewModel.authMethod) { state ->
 						val label = when (state) {
 							AuthMethod.Jellyfin -> stringResource(R.string.info_login_description_jellyfin)
+							AuthMethod.Audiobookshelf ->
+								stringResource(R.string.info_login_description_audiobookshelf)
 							else -> stringResource(R.string.info_login_description)
 						}
 						Text(label)

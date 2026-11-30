@@ -9,7 +9,8 @@ package ncan.skald.domain.server
 enum class AuthMethod {
 	Token,
 	ApiKey,
-	Jellyfin
+	Jellyfin,
+	Audiobookshelf
 }
 
 sealed interface ServerCredentials {
@@ -20,6 +21,13 @@ sealed interface ServerCredentials {
 	data class Jellyfin(
 		val username: String,
 		val accessToken: String,
+		val userId: String
+	) : ServerCredentials
+
+	data class Audiobookshelf(
+		val username: String,
+		val accessToken: String,
+		val refreshToken: String,
 		val userId: String
 	) : ServerCredentials
 }

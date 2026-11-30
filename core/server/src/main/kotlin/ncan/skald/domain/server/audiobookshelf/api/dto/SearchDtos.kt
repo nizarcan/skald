@@ -1,0 +1,23 @@
+/*
+ * Skald, an Audiobookshelf client for Android (fork of Navic)
+ * Copyright (c) 2026 Nizar Can
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+package ncan.skald.domain.server.audiobookshelf.api.dto
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+internal data class AbsSearchResponse(
+	val book: List<AbsBookSearchResult> = emptyList(),
+	val authors: List<AbsAuthor> = emptyList(),
+	val series: List<AbsSeriesRef> = emptyList(),
+	val narrators: List<String> = emptyList(),
+	val genres: List<String> = emptyList()
+)
+
+@Serializable
+internal data class AbsBookSearchResult(
+	val libraryItem: AbsLibraryItem? = null
+)

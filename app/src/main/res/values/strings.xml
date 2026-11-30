@@ -181,6 +181,7 @@
 	<string name="option_account_use_api_key">Use API key authentication</string>
 	<string name="option_account_subsonic">Subsonic</string>
 	<string name="option_account_jellyfin">Jellyfin</string>
+	<string name="option_account_audiobookshelf">Audiobookshelf</string>
 	<string name="option_lyrics_autoscroll">Auto-scrolling view</string>
 	<string name="option_lyrics_beat_by_beat">Beat-by-beat sync mode</string>
 	<string name="option_lyrics_fake_beat_by_beat">Fake beat-by-beat effect</string>
@@ -502,6 +503,7 @@
 	<string name="info_syncing_radios">Syncing radios…</string>
 	<string name="info_login_description">Log into a Subsonic compatible music server.</string>
 	<string name="info_login_description_jellyfin">Log into a Jellyfin server.</string>
+	<string name="info_login_description_audiobookshelf">Log into an Audiobookshelf server.</string>
 	<string name="info_exception_handler">This will immediately crash the application. Are you sure?</string>
 	<string name="info_streaming_quality">Higher quality presets will use more data. Transcoding can severely impact load times and cause lyrics to become unsynced. Select Lossless if you encounter any issues.</string>
 	<string name="info_transcode_streaming_unsupported">Your server does not support the "transcodeOffset" server extension for transcode streaming, so these options are unavailable.</string>

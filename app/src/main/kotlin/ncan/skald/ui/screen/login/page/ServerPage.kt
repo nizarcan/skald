@@ -45,6 +45,7 @@ import ncan.skald.domain.server.AuthMethod
 import ncan.skald.icons.Icons
 import ncan.skald.icons.brand.Jellyfin
 import ncan.skald.icons.brand.Subsonic
+import ncan.skald.icons.filled.Headphones
 import ncan.skald.icons.outlined.Album
 import ncan.skald.icons.outlined.ChevronForward
 import ncan.skald.ui.component.common.SegmentedListItem
@@ -167,7 +168,7 @@ private fun ServerChoices(
 	}
 
 	// "navidrome" is just the same as subsonic, it's just there for people who don't know what subsonic is
-	val methods = listOf(AuthMethod.Token, "navidrome", AuthMethod.Jellyfin)
+	val methods = listOf(AuthMethod.Audiobookshelf, AuthMethod.Token, "navidrome", AuthMethod.Jellyfin)
 
 	Column(
 		modifier = modifier.padding(horizontal = 16.dp),
@@ -177,11 +178,13 @@ private fun ServerChoices(
 		Spacer(Modifier.weight(1f))
 		methods.forEachIndexed { index, method ->
 			val icon = when (method) {
+				AuthMethod.Audiobookshelf -> Icons.Filled.Headphones
 				AuthMethod.Jellyfin -> Icons.Brand.Jellyfin
 				"navidrome" -> Icons.Outlined.Album
 				else -> Icons.Brand.Subsonic
 			}
 			val label = when (method) {
+				AuthMethod.Audiobookshelf -> stringResource(R.string.option_account_audiobookshelf)
 				AuthMethod.Jellyfin -> stringResource(R.string.option_account_jellyfin)
 				"navidrome" -> "Navidrome"
 				else -> stringResource(R.string.option_account_subsonic)

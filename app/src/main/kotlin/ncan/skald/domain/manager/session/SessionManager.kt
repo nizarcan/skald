@@ -27,6 +27,7 @@ import ncan.skald.domain.server.ServerCredentials
 import ncan.skald.domain.server.ServerExtension
 import ncan.skald.domain.server.ServerInfo
 import ncan.skald.domain.server.ShareServer
+import ncan.skald.domain.server.audiobookshelf.AudiobookshelfMusicServer
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.util.Logger
 import ncan.skald.util.TTLLruCache
@@ -63,6 +64,8 @@ class SessionManager(
 			AuthMethod.Token -> username.isNotBlank() && password.isNotBlank()
 			AuthMethod.ApiKey -> apiKey.isNotBlank()
 			AuthMethod.Jellyfin -> jellyfinToken.isNotBlank() && jellyfinUserId.isNotBlank()
+			AuthMethod.Audiobookshelf ->
+				absAccessToken.isNotBlank() && absRefreshToken.isNotBlank()
 		}
 
 	private val _state = MutableStateFlow(
@@ -116,6 +119,24 @@ class SessionManager(
 			settings["jellyfinUserId"] = value
 		}
 
+	var absAccessToken: String
+		get() = settings.getEncryptedString("absAccessToken", "")
+		private set(value) {
+			settings.insertEncryptedString("absAccessToken", value)
+		}
+
+	var absRefreshToken: String
+		get() = settings.getEncryptedString("absRefreshToken", "")
+		private set(value) {
+			settings.insertEncryptedString("absRefreshToken", value)
+		}
+
+	var absUserId: String
+		get() = settings.getString("absUserId", "")
+		private set(value) {
+			settings["absUserId"] = value
+		}
+
 	private fun storedCredentials(): ServerCredentials = when (authMethod) {
 		AuthMethod.Token -> ServerCredentials.Token(username = username, password = password)
 		AuthMethod.ApiKey -> ServerCredentials.ApiKey(apiKey = apiKey)
@@ -124,12 +145,18 @@ class SessionManager(
 			accessToken = jellyfinToken,
 			userId = jellyfinUserId
 		)
+		AuthMethod.Audiobookshelf -> ServerCredentials.Audiobookshelf(
+			username = username,
+			accessToken = absAccessToken,
+			refreshToken = absRefreshToken,
+			userId = absUserId
+		)
 	}
 
 	var api: MusicServer = serverFactory.create(
 		baseUrl = instanceUrl,
 		credentials = storedCredentials()
-	)
+	).bindTokenRefreshPersistence()
 		private set
 
 	val chat: ChatServer?
@@ -148,7 +175,8 @@ class SessionManager(
 		if (hasStoredCredentials) {
 			scope.launch {
 				try {
-					login(instanceUrl, storedCredentials())
+					// reuse the already constructed server so a single ABS client owns the token pair
+					login(instanceUrl, storedCredentials(), existingServer = api)
 				} catch (e: InvalidCredentialsException) {
 					Logger.e(TAG, "Credentials invalid, logging out", e)
 					logout()
@@ -190,11 +218,24 @@ class SessionManager(
 		credentials = credentials
 	)
 
-	private suspend fun login(instanceUrl: String, credentials: ServerCredentials) {
-		val server = serverFactory.create(
-			baseUrl = instanceUrl,
-			credentials = credentials
-		)
+	suspend fun loginAudiobookshelf(
+		instanceUrl: String,
+		credentials: ServerCredentials.Audiobookshelf
+	) = login(
+		instanceUrl = instanceUrl,
+		credentials = credentials
+	)
+
+	private suspend fun login(
+		instanceUrl: String,
+		credentials: ServerCredentials,
+		existingServer: MusicServer? = null
+	) {
+		val server = existingServer.reuseIfMatching(credentials)
+			?: serverFactory.create(
+				baseUrl = instanceUrl,
+				credentials = credentials
+			)
 
 		val serverInfo = server.serverInfo()
 		Logger.i(TAG, "Ping result: $serverInfo")
@@ -210,6 +251,9 @@ class SessionManager(
 				settings.remove("apiKey")
 				settings.remove("jellyfinToken")
 				settings.remove("jellyfinUserId")
+				settings.remove("absAccessToken")
+				settings.remove("absRefreshToken")
+				settings.remove("absUserId")
 			}
 
 			is ServerCredentials.ApiKey -> {
@@ -219,6 +263,9 @@ class SessionManager(
 				apiKey = credentials.apiKey
 				settings.remove("jellyfinToken")
 				settings.remove("jellyfinUserId")
+				settings.remove("absAccessToken")
+				settings.remove("absRefreshToken")
+				settings.remove("absUserId")
 			}
 
 			is ServerCredentials.Jellyfin -> {
@@ -228,10 +275,29 @@ class SessionManager(
 				jellyfinUserId = credentials.userId
 				settings.remove("password")
 				settings.remove("apiKey")
+				settings.remove("absAccessToken")
+				settings.remove("absRefreshToken")
+				settings.remove("absUserId")
+			}
+
+			is ServerCredentials.Audiobookshelf -> {
+				authMethod = AuthMethod.Audiobookshelf
+				username = credentials.username
+				// the client may have rotated the tokens while validating the session
+				val (accessToken, refreshToken) =
+					(server as? AudiobookshelfMusicServer)?.currentTokens
+						?: (credentials.accessToken to credentials.refreshToken)
+				absAccessToken = accessToken
+				absRefreshToken = refreshToken
+				absUserId = credentials.userId
+				settings.remove("password")
+				settings.remove("apiKey")
+				settings.remove("jellyfinToken")
+				settings.remove("jellyfinUserId")
 			}
 		}
 
-		api = server
+		api = server.bindTokenRefreshPersistence()
 		_state.value = SessionState.Authenticated(
 			currentUser = user,
 			serverInfo = serverInfo
@@ -244,6 +310,9 @@ class SessionManager(
 		settings.remove("apiKey")
 		settings.remove("jellyfinToken")
 		settings.remove("jellyfinUserId")
+		settings.remove("absAccessToken")
+		settings.remove("absRefreshToken")
+		settings.remove("absUserId")
 		ttlLruCache.clear()
 		_state.value = SessionState.Unauthenticated
 	}
@@ -252,7 +321,33 @@ class SessionManager(
 		api = serverFactory.create(
 			baseUrl = instanceUrl,
 			credentials = storedCredentials()
-		)
+		).bindTokenRefreshPersistence()
+	}
+
+	/**
+	 * Restoring a session should not create a second Audiobookshelf client holding the same rotating
+	 * refresh token, so reuse the instance built at construction time when it matches.
+	 */
+	private fun MusicServer?.reuseIfMatching(credentials: ServerCredentials): MusicServer? {
+		val absServer = this as? AudiobookshelfMusicServer ?: return null
+		val absCredentials = credentials as? ServerCredentials.Audiobookshelf ?: return null
+		val (accessToken, refreshToken) = absServer.currentTokens
+
+		return absServer.takeIf {
+			accessToken == absCredentials.accessToken && refreshToken == absCredentials.refreshToken
+		}
+	}
+
+	/**
+	 * Audiobookshelf rotates its refresh token on every refresh, so refreshed tokens must be persisted.
+	 */
+	private fun MusicServer.bindTokenRefreshPersistence(): MusicServer {
+		(this as? AudiobookshelfMusicServer)?.onTokensRefreshed = { accessToken, refreshToken ->
+			absAccessToken = accessToken
+			absRefreshToken = refreshToken
+			Logger.i(TAG, "Persisted refreshed Audiobookshelf tokens")
+		}
+		return this
 	}
 
 	fun updateInstanceUrl(url: String) {
