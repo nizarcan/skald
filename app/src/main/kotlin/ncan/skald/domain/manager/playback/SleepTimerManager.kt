@@ -27,6 +27,7 @@ sealed interface SleepTimerMode {
 	data class Time(val endTime: Instant) : SleepTimerMode
 	data class Songs(val remaining: Int) : SleepTimerMode
 	data object EndOfQueue : SleepTimerMode
+	data class EndOfChapter(val chapterTitle: String) : SleepTimerMode
 }
 
 class SleepTimerManager(
@@ -77,6 +78,28 @@ class SleepTimerManager(
 		if (remainingSongs > 0) {
 			_mode.value = SleepTimerMode.EndOfQueue
 			observeSongs()
+		}
+	}
+
+	fun startEndOfChapterTimer() {
+		stopTimer()
+
+		val state = player.audiobookState.value
+		val chapter = state.currentChapter ?: return
+		val startingChapterIndex = state.chapterIndex
+
+		_mode.value = SleepTimerMode.EndOfChapter(chapter.title)
+
+		observerJob = scope.launch {
+			player.audiobookState
+				.map { it.bookPosition to it.chapterIndex }
+				.distinctUntilChanged()
+				.collect { (position, chapterIndex) ->
+					if (chapterIndex != startingChapterIndex || position >= chapter.end) {
+						player.pause()
+						stopTimer()
+					}
+				}
 		}
 	}
 

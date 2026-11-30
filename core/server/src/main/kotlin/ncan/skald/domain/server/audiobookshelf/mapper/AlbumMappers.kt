@@ -7,8 +7,10 @@
 package ncan.skald.domain.server.audiobookshelf.mapper
 
 import ncan.skald.domain.model.DomainAlbum
+import ncan.skald.domain.model.DomainChapter
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsLibraryItem
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 internal fun AbsLibraryItem.toDomainAlbum(songs: List<ncan.skald.domain.model.DomainSong> = emptyList()): DomainAlbum {
@@ -20,6 +22,19 @@ internal fun AbsLibraryItem.toDomainAlbum(songs: List<ncan.skald.domain.model.Do
 			.takeIf { it.isNotBlank() }
 
 	val trackCount = media?.numTracks ?: media?.tracks?.size ?: 0
+	val chapters = media?.chapters.orEmpty().mapIndexedNotNull { index, chapter ->
+		val start = chapter.start ?: return@mapIndexedNotNull null
+		val end = chapter.end ?: return@mapIndexedNotNull null
+		val title = chapter.title?.takeIf { it.isNotBlank() }
+			?: return@mapIndexedNotNull null
+
+		DomainChapter(
+			id = chapter.id ?: index,
+			title = title,
+			start = start.seconds,
+			end = end.seconds
+		)
+	}
 
 	return DomainAlbum(
 		id = id.orEmpty(),
@@ -40,6 +55,7 @@ internal fun AbsLibraryItem.toDomainAlbum(songs: List<ncan.skald.domain.model.Do
 		userRating = null,
 		version = null,
 		musicBrainzId = null,
-		songs = songs
+		songs = songs,
+		chapters = chapters
 	)
 }

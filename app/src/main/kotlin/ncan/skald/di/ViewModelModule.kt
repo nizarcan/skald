@@ -60,7 +60,8 @@ val viewModelModule = module {
 			audioGainManager = get(),
 			streamCacheManager = get(),
 			connectivityManager = get(),
-			progressRepository = get()
+			progressRepository = get(),
+			audiobookChapterRepository = get()
 		)
 	}
 	single<SkaldDnsResolver> {

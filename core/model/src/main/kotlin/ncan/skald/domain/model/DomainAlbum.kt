@@ -33,5 +33,6 @@ data class DomainAlbum(
 	val version: String?,
 	val musicBrainzId: String?,
 	override val songs: List<DomainSong>,
+	val chapters: List<DomainChapter> = emptyList(),
 	val isExternal: Boolean = false
 ) : DomainSongCollection

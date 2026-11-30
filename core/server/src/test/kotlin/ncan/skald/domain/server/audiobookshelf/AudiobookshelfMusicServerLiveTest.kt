@@ -139,6 +139,10 @@ class AudiobookshelfMusicServerLiveTest {
 			"expected roughly 5.6 hours, got $duration"
 		)
 
+		assertTrue(album.chapters.isNotEmpty(), "the book should expose its chapters")
+		assertEquals("Opening Credits", album.chapters.first().title)
+		assertEquals(kotlin.time.Duration.ZERO, album.chapters.first().start)
+
 		val song = album.songs.single()
 		val songId = parseSongId(song.id)
 		assertNotNull(songId, "song id must be '<itemId>~<ino>'")

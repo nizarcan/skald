@@ -433,6 +433,10 @@ fun SongSheet(
 										R.string.action_sleep_timer_queue_enabled
 									)
 
+									is SleepTimerMode.EndOfChapter -> stringResource(
+										R.string.action_sleep_timer_chapter_enabled
+									)
+
 									else -> stringResource(R.string.action_sleep_timer)
 								},
 								color = if (isEnabled) MaterialTheme.colorScheme.positive else Color.Unspecified

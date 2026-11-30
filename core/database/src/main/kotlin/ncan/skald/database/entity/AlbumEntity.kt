@@ -9,6 +9,7 @@ package ncan.skald.database.entity
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import ncan.skald.domain.model.DomainChapter
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -37,5 +38,6 @@ data class AlbumEntity(
 	val userRating: Int?,
 	val version: String?,
 	val musicBrainzId: String?,
+	val chapters: List<DomainChapter>? = null,
 	val isExternal: Boolean
 )

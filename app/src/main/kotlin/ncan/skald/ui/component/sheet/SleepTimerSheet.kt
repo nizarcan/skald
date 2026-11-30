@@ -46,6 +46,7 @@ import ncan.skald.domain.manager.playback.SleepTimerManager
 import ncan.skald.domain.manager.playback.SleepTimerMode
 import ncan.skald.icons.Icons
 import ncan.skald.icons.outlined.Bedtime
+import ncan.skald.playback.PlayerRepository
 import ncan.skald.icons.outlined.Queue
 import ncan.skald.icons.outlined.QueuePlayNext
 import ncan.skald.ui.component.common.OptionCard
@@ -75,7 +76,9 @@ fun SleepTimerSheet(
 	onDismissRequest: (confirmed: Boolean) -> Unit
 ) {
 	val sleepTimerManager = koinInject<SleepTimerManager>()
+	val player = koinInject<PlayerRepository>()
 	val currentMode by sleepTimerManager.mode.collectAsStateWithLifecycle()
+	val audiobookState by player.audiobookState.collectAsStateWithLifecycle()
 
 	var selectedTab by rememberSaveable(currentMode) {
 		mutableStateOf(
@@ -167,6 +170,19 @@ fun SleepTimerSheet(
 							},
 							modifier = Modifier.fillMaxWidth()
 						)
+
+						if (audiobookState.hasChapters) {
+							OptionCard(
+								label = stringResource(R.string.action_sleep_timer_chapter),
+								icon = Icons.Outlined.Bedtime,
+								isActive = currentMode is SleepTimerMode.EndOfChapter,
+								onClick = {
+									sleepTimerManager.startEndOfChapterTimer()
+									onDismissRequest(true)
+								},
+								modifier = Modifier.fillMaxWidth()
+							)
+						}
 
 						FlowRow(
 							horizontalArrangement = Arrangement.spacedBy(8.dp),

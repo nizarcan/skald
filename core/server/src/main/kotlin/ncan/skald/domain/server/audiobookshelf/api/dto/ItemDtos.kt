@@ -39,7 +39,16 @@ internal data class AbsBookMedia(
 	val numChapters: Int? = null,
 	val size: Long? = null,
 	val tracks: List<AbsAudioTrack> = emptyList(),
-	val audioFiles: List<AbsAudioTrack> = emptyList()
+	val audioFiles: List<AbsAudioTrack> = emptyList(),
+	val chapters: List<AbsChapter> = emptyList()
+)
+
+@Serializable
+internal data class AbsChapter(
+	val id: Int? = null,
+	val title: String? = null,
+	val start: Double? = null,
+	val end: Double? = null
 )
 
 @Serializable
