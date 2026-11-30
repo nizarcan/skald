@@ -1,5 +1,5 @@
 /*
- * Navic, a Subsonic music streaming app for Android
+ * Skald, an Audiobookshelf client for Android (fork of Navic)
  * Copyright (c) 2026 paige
  * SPDX-License-Identifier: GPL-3.0-only
  */
@@ -8,7 +8,7 @@ plugins {
 	`kotlin-dsl`
 }
 
-group = "paige.navic.buildlogic"
+group = "ncan.skald.buildlogic"
 
 kotlin {
 	jvmToolchain(21)
@@ -30,25 +30,25 @@ tasks {
 gradlePlugin {
 	plugins {
 		register("applicationCompose") {
-			id = libs.plugins.navic.application.compose.get().pluginId
+			id = libs.plugins.skald.application.compose.get().pluginId
 			implementationClass = "ApplicationComposeConventionPlugin"
 		}
 		register("androidApplication") {
-			id = libs.plugins.navic.application.asProvider().get().pluginId
+			id = libs.plugins.skald.application.asProvider().get().pluginId
 			implementationClass = "ApplicationConventionPlugin"
 		}
 
 		register("composeLibrary") {
-			id = libs.plugins.navic.library.compose.get().pluginId
+			id = libs.plugins.skald.library.compose.get().pluginId
 			implementationClass = "ComposeLibraryConventionPlugin"
 		}
 		register("androidLibrary") {
-			id = libs.plugins.navic.library.asProvider().get().pluginId
+			id = libs.plugins.skald.library.asProvider().get().pluginId
 			implementationClass = "LibraryConventionPlugin"
 		}
 
 		register("feature") {
-			id = libs.plugins.navic.feature.get().pluginId
+			id = libs.plugins.skald.feature.get().pluginId
 			implementationClass = "FeatureConventionPlugin"
 		}
 	}
