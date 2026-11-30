@@ -8,6 +8,9 @@ package ncan.skald.domain.manager.session
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -29,11 +32,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import ncan.skald.R
 import ncan.skald.database.dao.AlbumDao
 import ncan.skald.database.dao.SyncActionDao
+import ncan.skald.database.entity.ProgressSyncContent
 import ncan.skald.database.entity.SyncActionEntity
 import ncan.skald.database.entity.SyncActionType
+import ncan.skald.domain.repository.ProgressRepository
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.ui.core.SyncUiState
 import ncan.skald.util.Logger
@@ -43,6 +49,7 @@ import ncan.skald.domain.work.WorkKeys
 import ncan.skald.domain.work.WorkNames
 import java.util.concurrent.TimeUnit
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 data class SyncState(
@@ -57,6 +64,7 @@ class SyncManager(
 	private val albumDao: AlbumDao,
 	private val sessionManager: SessionManager,
 	private val preferenceManager: PreferenceManager,
+	private val progressRepository: ProgressRepository,
 ) {
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 	private val workManager = WorkManager.getInstance(context)
@@ -65,6 +73,17 @@ class SyncManager(
 		field = MutableStateFlow<SyncUiState>(SyncUiState.Idle)
 
 	init {
+		// keep the continue-listening shelf fresh when the app comes back to the foreground
+		ProcessLifecycleOwner.get().lifecycle.addObserver(
+			object : DefaultLifecycleObserver {
+				override fun onStart(owner: LifecycleOwner) {
+					scope.launch {
+						runCatching { progressRepository.refreshFromServer() }
+					}
+				}
+			}
+		)
+
 		scope.launch {
 			sessionManager.sessionState
 				.filterIsInstance<SessionState.Authenticated>()
@@ -214,6 +233,49 @@ class SyncManager(
 				)
 			)
 			scheduleActionWorker()
+		}
+	}
+
+	/**
+	 * Queues a book progress update, replacing any previously queued update for the same album:
+	 * only the latest position matters.
+	 */
+	fun enqueueProgress(
+		albumId: String,
+		currentTime: Duration,
+		duration: Duration,
+		isFinished: Boolean,
+		updatedAtMs: Long = Clock.System.now().toEpochMilliseconds()
+	) {
+		scope.launch {
+			val content = Json.encodeToString(
+				ProgressSyncContent(
+					albumId = albumId,
+					currentTimeMs = currentTime.inWholeMilliseconds,
+					durationMs = duration.inWholeMilliseconds,
+					isFinished = isFinished,
+					updatedAtMs = updatedAtMs
+				)
+			)
+
+			syncDao.removeProgressActions(albumId)
+			syncDao.enqueue(
+				action = SyncActionEntity(
+					actionType = SyncActionType.PROGRESS,
+					itemId = albumId,
+					content = content
+				)
+			)
+			scheduleActionWorker()
+		}
+	}
+
+	/**
+	 * Drops a stale queued progress update after a newer position was synced directly.
+	 */
+	fun clearQueuedProgress(albumId: String) {
+		scope.launch {
+			syncDao.removeProgressActions(albumId)
 		}
 	}
 

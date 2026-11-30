@@ -75,6 +75,12 @@ interface AlbumDao {
 	@Query("SELECT * FROM AlbumEntity WHERE artistId = :artistId ORDER BY year DESC, name COLLATE NOCASE LIMIT :limit OFFSET :offset")
 	suspend fun getAlbumsByArtistId(artistId: String, limit: Int, offset: Int): List<AlbumEntity>
 
+	@Query("UPDATE AlbumEntity SET lastPlayedAt = :lastPlayedAt WHERE albumId = :albumId")
+	suspend fun setAlbumLastPlayedAt(albumId: String, lastPlayedAt: Instant?)
+
+	@Query("UPDATE AlbumEntity SET lastPlayedAt = NULL WHERE lastPlayedAt IS NOT NULL")
+	suspend fun clearLastPlayedAt()
+
 	@Query("SELECT EXISTS(SELECT 1 FROM AlbumEntity WHERE albumId = :albumId AND starredAt IS NOT NULL)")
 	suspend fun isAlbumStarred(albumId: String): Boolean
 

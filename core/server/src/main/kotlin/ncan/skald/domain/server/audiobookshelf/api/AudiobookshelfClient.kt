@@ -44,8 +44,14 @@ import ncan.skald.domain.server.audiobookshelf.api.dto.AbsLibrariesResponse
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsLibrary
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsLibraryItem
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsLoginRequest
+import ncan.skald.domain.server.audiobookshelf.api.dto.AbsMediaProgress
+import ncan.skald.domain.server.audiobookshelf.api.dto.AbsPlaySessionRequest
+import ncan.skald.domain.server.audiobookshelf.api.dto.AbsPlaySessionResponse
+import ncan.skald.domain.server.audiobookshelf.api.dto.AbsProgressUpdateRequest
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsPingResponse
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsSearchResponse
+import ncan.skald.domain.server.audiobookshelf.api.dto.AbsSessionCloseRequest
+import ncan.skald.domain.server.audiobookshelf.api.dto.AbsSessionSyncRequest
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsStatusResponse
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsUser
 import kotlin.time.Clock
@@ -211,6 +217,59 @@ internal class AudiobookshelfClient(
 		return response.bodyAsBytes()
 	}
 
+	/** Returns `null` when the book has no progress entry (404). */
+	suspend fun mediaProgress(itemId: String): AbsMediaProgress? =
+		getJsonOrNull("/api/me/progress/$itemId") { json.decodeFromString<AbsMediaProgress>(it) }
+
+	suspend fun allProgress(): List<AbsMediaProgress> = me().mediaProgress
+
+	suspend fun updateProgress(itemId: String, request: AbsProgressUpdateRequest) {
+		authorizedRequest {
+			method = HttpMethod.Patch
+			url("$baseUrl/api/me/progress/$itemId")
+			contentType(ContentType.Application.Json)
+			setBody(request)
+		}
+	}
+
+	suspend fun startPlaySession(
+		itemId: String,
+		request: AbsPlaySessionRequest
+	): AbsPlaySessionResponse {
+		val response = authorizedRequest {
+			method = HttpMethod.Post
+			url("$baseUrl/api/items/$itemId/play")
+			contentType(ContentType.Application.Json)
+			setBody(request)
+		}
+		return json.decodeFromString<AbsPlaySessionResponse>(response.bodyAsText())
+	}
+
+	suspend fun syncPlaySession(sessionId: String, request: AbsSessionSyncRequest) {
+		authorizedRequest {
+			method = HttpMethod.Post
+			url("$baseUrl/api/session/$sessionId/sync")
+			contentType(ContentType.Application.Json)
+			setBody(request)
+		}
+	}
+
+	suspend fun closePlaySession(sessionId: String, request: AbsSessionCloseRequest) {
+		authorizedRequest {
+			method = HttpMethod.Post
+			url("$baseUrl/api/session/$sessionId/close")
+			contentType(ContentType.Application.Json)
+			setBody(request)
+		}
+	}
+
+	suspend fun deleteProgress(progressId: String) {
+		authorizedRequest {
+			method = HttpMethod.Delete
+			url("$baseUrl/api/me/progress/$progressId")
+		}
+	}
+
 	/**
 	 * Returns an access token that is guaranteed to be valid for at least
 	 * [TOKEN_REFRESH_THRESHOLD_MS], refreshing it if necessary.
@@ -231,6 +290,7 @@ internal class AudiobookshelfClient(
 	suspend fun forceRefresh(): String = refreshMutex.withLock { refreshLocked() }
 
 	private suspend fun authorizedRequest(
+		allowNotFound: Boolean = false,
 		builder: HttpRequestBuilder.() -> Unit
 	): HttpResponse {
 		val usedToken = freshAccessToken()
@@ -250,7 +310,9 @@ internal class AudiobookshelfClient(
 			}
 		}
 
-		if (!response.status.isSuccess()) {
+		if (!response.status.isSuccess() &&
+			!(allowNotFound && response.status == HttpStatusCode.NotFound)
+		) {
 			throw ServerException("Audiobookshelf request failed with HTTP ${response.status.value}")
 		}
 
@@ -314,6 +376,20 @@ internal class AudiobookshelfClient(
 			url("$baseUrl$path")
 			params.forEach { (key, value) -> parameter(key, value) }
 		}
+		return decode(response.bodyAsText())
+	}
+
+	private suspend fun <T> getJsonOrNull(
+		path: String,
+		params: Map<String, String> = emptyMap(),
+		decode: (String) -> T
+	): T? {
+		val response = authorizedRequest(allowNotFound = true) {
+			method = HttpMethod.Get
+			url("$baseUrl$path")
+			params.forEach { (key, value) -> parameter(key, value) }
+		}
+		if (response.status == HttpStatusCode.NotFound) return null
 		return decode(response.bodyAsText())
 	}
 

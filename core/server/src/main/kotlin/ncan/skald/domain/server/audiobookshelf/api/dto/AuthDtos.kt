@@ -32,7 +32,7 @@ internal data class AbsUser(
 	val refreshToken: String? = null,
 	val token: String? = null,
 	val isActive: Boolean? = null,
-	val mediaProgress: JsonElement? = null,
+	val mediaProgress: List<AbsMediaProgress> = emptyList(),
 	val librariesAccessible: JsonElement? = null
 )
 

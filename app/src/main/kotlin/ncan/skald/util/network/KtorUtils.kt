@@ -15,6 +15,7 @@ import io.ktor.client.engine.http
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
+import okhttp3.Dispatcher
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import ncan.skald.preferences.PreferenceManager
@@ -92,27 +93,36 @@ fun createOkHttpClient(
 	proxyUrl: String?,
 	trustAllCerts: Boolean,
 	dnsResolver: Dns? = null,
-	customHeaders: Map<String, String>? = null
+	customHeaders: Map<String, String>? = null,
+	maxRequestsPerHost: Int? = null
 ): OkHttpClient {
 	return buildOkHttpConfig(
 		proxyUrl,
 		trustAllCerts,
 		dnsResolver,
 		customHeaders
-	).build()
+	).apply {
+		if (maxRequestsPerHost != null) {
+			dispatcher(
+				Dispatcher().apply { this.maxRequestsPerHost = maxRequestsPerHost }
+			)
+		}
+	}.build()
 }
 
 fun createHttpClient(
 	trustAllCerts: Boolean = false,
 	customHeaders: Map<String, String>? = null,
 	proxyUrl: String? = null,
-	dnsResolver: Dns? = null
+	dnsResolver: Dns? = null,
+	maxRequestsPerHost: Int? = null
 ): HttpClient {
 	val engine = buildKtorEngine(
 		createOkHttpClient(
 			proxyUrl,
 			trustAllCerts,
-			dnsResolver
+			dnsResolver,
+			maxRequestsPerHost = maxRequestsPerHost
 		)
 	)
 	val block: HttpClientConfig<*>.() -> Unit = {
@@ -146,12 +156,14 @@ fun extractProxyConfigFromUrl(url: String): ProxyConfig? {
 
 fun createHttpClientWithPreferences(
 	preferenceManager: PreferenceManager,
-	dnsResolver: SkaldDnsResolver
+	dnsResolver: SkaldDnsResolver,
+	maxRequestsPerHost: Int? = null
 ): HttpClient {
 	return createHttpClient(
 		preferenceManager.dangerousSslNoopEnabled,
 		preferenceManager.customHeadersMap(),
 		preferenceManager.proxyUrl,
-		dnsResolver
+		dnsResolver,
+		maxRequestsPerHost = maxRequestsPerHost
 	)
 }

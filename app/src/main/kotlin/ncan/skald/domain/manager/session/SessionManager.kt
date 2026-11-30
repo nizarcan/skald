@@ -22,6 +22,7 @@ import ncan.skald.domain.server.InvalidCredentialsException
 import ncan.skald.domain.server.MusicServer
 import ncan.skald.domain.server.MusicServerFactory
 import ncan.skald.domain.server.PlaylistCoverServer
+import ncan.skald.domain.server.ProgressServer
 import ncan.skald.domain.server.RadioServer
 import ncan.skald.domain.server.ServerCredentials
 import ncan.skald.domain.server.ServerExtension
@@ -170,6 +171,9 @@ class SessionManager(
 
 	val playlistCovers: PlaylistCoverServer?
 		get() = api as? PlaylistCoverServer
+
+	val progress: ProgressServer?
+		get() = api as? ProgressServer
 
 	init {
 		if (hasStoredCredentials) {

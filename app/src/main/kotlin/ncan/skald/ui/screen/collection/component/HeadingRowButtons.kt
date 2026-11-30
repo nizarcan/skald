@@ -96,7 +96,7 @@ fun CollectionDetailScreenHeadingRowButtons(
 				.height(buttonHeight),
 			onClick = {
 				player.setShuffle(false)
-				player.playNow(collection)
+				player.playNow(collection, resume = true)
 			},
 			shape = buttonShape,
 			enabled = collection.songs.isNotEmpty()

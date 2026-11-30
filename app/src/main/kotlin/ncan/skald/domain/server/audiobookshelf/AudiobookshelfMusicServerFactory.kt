@@ -15,11 +15,16 @@ import ncan.skald.util.network.SkaldDnsResolver
 import ncan.skald.util.network.buildKtorEngine
 import ncan.skald.util.network.createOkHttpClient
 import ncan.skald.util.network.getProxyUrlOrNull
+import java.util.concurrent.TimeUnit
 
 class AudiobookshelfMusicServerFactory(
 	private val preferenceManager: PreferenceManager,
 	private val dnsResolver: SkaldDnsResolver
 ) : MusicServerFactory {
+
+	private companion object {
+		const val ABS_READ_TIMEOUT_SECONDS = 30L
+	}
 
 	override fun create(baseUrl: String, credentials: ServerCredentials): MusicServer {
 		val absCredentials = credentials as? ServerCredentials.Audiobookshelf
@@ -48,6 +53,9 @@ class AudiobookshelfMusicServerFactory(
 			proxyUrl = preferenceManager.proxyUrl.getProxyUrlOrNull(),
 			trustAllCerts = preferenceManager.dangerousSslNoopEnabled,
 			dnsResolver
-		)
+		).newBuilder()
+			// the playback session endpoint can be slow on a busy server
+			.readTimeout(ABS_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+			.build()
 	)
 }

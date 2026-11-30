@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import ncan.skald.domain.model.DomainAlbum
+import ncan.skald.domain.model.DomainBookProgress
 import ncan.skald.domain.model.DomainAlbumInfo
 import ncan.skald.domain.model.DomainAlbumListType
 import ncan.skald.domain.model.DomainArtist
@@ -29,20 +30,31 @@ import ncan.skald.domain.model.DomainPlaylist
 import ncan.skald.domain.model.DomainSearchResult
 import ncan.skald.domain.model.DomainSong
 import ncan.skald.domain.model.DomainUser
+import ncan.skald.domain.model.ListeningDeviceInfo
+import ncan.skald.domain.model.ListeningSession
 import ncan.skald.domain.model.ServerLyrics
 import ncan.skald.domain.server.MusicServer
+import ncan.skald.domain.server.ProgressServer
 import ncan.skald.domain.server.ServerCredentials
 import ncan.skald.domain.server.ServerException
 import ncan.skald.domain.server.ServerInfo
 import ncan.skald.domain.server.ServerStatus
 import ncan.skald.domain.server.audiobookshelf.api.AbsBase64
 import ncan.skald.domain.server.audiobookshelf.api.AudiobookshelfClient
+import ncan.skald.domain.server.audiobookshelf.api.dto.AbsDeviceInfo
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsLibrary
+import ncan.skald.domain.server.audiobookshelf.api.dto.AbsPlaySessionRequest
+import ncan.skald.domain.server.audiobookshelf.api.dto.AbsProgressUpdateRequest
+import ncan.skald.domain.server.audiobookshelf.api.dto.AbsSessionCloseRequest
+import ncan.skald.domain.server.audiobookshelf.api.dto.AbsSessionSyncRequest
 import ncan.skald.domain.server.audiobookshelf.mapper.authorImageUrl
 import ncan.skald.domain.server.audiobookshelf.mapper.toDomainAlbum
 import ncan.skald.domain.server.audiobookshelf.mapper.toDomainArtist
+import ncan.skald.domain.server.audiobookshelf.mapper.toDomainProgress
 import ncan.skald.domain.server.audiobookshelf.mapper.toDomainSongs
+import kotlin.time.Duration
 import kotlin.time.Instant
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * [MusicServer] implementation for Audiobookshelf.
@@ -54,7 +66,7 @@ class AudiobookshelfMusicServer(
 	baseUrl: String,
 	engine: HttpClientEngine,
 	credentials: ServerCredentials.Audiobookshelf
-) : MusicServer {
+) : MusicServer, ProgressServer {
 	private val baseUrl = baseUrl.trimEnd('/')
 
 	/**
@@ -181,9 +193,21 @@ class AudiobookshelfMusicServer(
 		return DomainArtistInfo(
 			musicBrainzId = null,
 			biography = author.description?.takeIf { it.isNotBlank() },
-			smallImageUrl = if (hasImage) authorImageUrl(baseUrl, id, 300) else null,
-			mediumImageUrl = if (hasImage) authorImageUrl(baseUrl, id, 600) else null,
-			largeImageUrl = if (hasImage) authorImageUrl(baseUrl, id, 1000) else null,
+			smallImageUrl = if (hasImage) {
+				authorImageUrl(baseUrl, id, AudiobookshelfCoverArt.widthFor(300))
+			} else {
+				null
+			},
+			mediumImageUrl = if (hasImage) {
+				authorImageUrl(baseUrl, id, AudiobookshelfCoverArt.widthFor(600))
+			} else {
+				null
+			},
+			largeImageUrl = if (hasImage) {
+				authorImageUrl(baseUrl, id, AudiobookshelfCoverArt.widthFor(1000))
+			} else {
+				null
+			},
 			lastFmUrl = null,
 			similarArtists = emptyList()
 		)
@@ -334,8 +358,97 @@ class AudiobookshelfMusicServer(
 		return "$baseUrl/api/items/${parsed.itemId}/file/${parsed.ino}?token=$token"
 	}
 
+	override suspend fun getProgress(albumId: String): DomainBookProgress? =
+		client.mediaProgress(albumId)?.toDomainProgress()
+
+	override suspend fun getAllProgress(): List<DomainBookProgress> =
+		client.allProgress().mapNotNull { it.toDomainProgress() }
+
+	override suspend fun updateProgress(
+		albumId: String,
+		currentTime: Duration,
+		duration: Duration,
+		isFinished: Boolean
+	) {
+		client.updateProgress(
+			itemId = albumId,
+			request = AbsProgressUpdateRequest(
+				currentTime = currentTime.toSeconds(),
+				duration = duration.toSeconds(),
+				progress = if (duration > Duration.ZERO) {
+					(currentTime / duration).coerceIn(0.0, 1.0)
+				} else {
+					0.0
+				},
+				isFinished = isFinished
+			)
+		)
+	}
+
+	override suspend fun startListeningSession(
+		albumId: String,
+		deviceInfo: ListeningDeviceInfo
+	): ListeningSession {
+		val response = client.startPlaySession(
+			itemId = albumId,
+			request = AbsPlaySessionRequest(
+				deviceInfo = AbsDeviceInfo(
+					clientName = deviceInfo.clientName,
+					clientVersion = deviceInfo.clientVersion,
+					deviceId = deviceInfo.deviceId,
+					manufacturer = deviceInfo.manufacturer,
+					model = deviceInfo.model
+				)
+			)
+		)
+
+		val sessionId = response.id?.takeIf { it.isNotBlank() }
+			?: throw ServerException("Audiobookshelf did not return a playback session id")
+
+		return ListeningSession(
+			id = sessionId,
+			currentTime = response.currentTime?.seconds ?: Duration.ZERO,
+			duration = response.duration?.seconds ?: Duration.ZERO
+		)
+	}
+
+	override suspend fun syncListeningSession(
+		sessionId: String,
+		currentTime: Duration,
+		timeListened: Duration,
+		duration: Duration
+	) {
+		client.syncPlaySession(
+			sessionId = sessionId,
+			request = AbsSessionSyncRequest(
+				currentTime = currentTime.toSeconds(),
+				timeListened = timeListened.toSeconds(),
+				duration = duration.toSeconds()
+			)
+		)
+	}
+
+	override suspend fun closeListeningSession(
+		sessionId: String,
+		currentTime: Duration,
+		timeListened: Duration
+	) {
+		client.closePlaySession(
+			sessionId = sessionId,
+			request = AbsSessionCloseRequest(
+				currentTime = currentTime.toSeconds(),
+				timeListened = timeListened.toSeconds()
+			)
+		)
+	}
+
+	private fun Duration.toSeconds(): Double = inWholeMilliseconds / 1000.0
+
+	override fun resizeCoverArtUrl(url: String, sizePx: Int): String =
+		AudiobookshelfCoverArt.withWidth(url, sizePx)
+
 	override fun getCoverArtUrl(id: String, size: String?): String {
-		val width = size.toCoverWidth()
+		val width = AudiobookshelfCoverArt.widthFor(size?.toIntOrNull())
 		val authorId = parseAuthorCoverId(id)
 
 		if (authorId != null) return authorImageUrl(baseUrl, authorId, width)
@@ -344,19 +457,16 @@ class AudiobookshelfMusicServer(
 			append(baseUrl)
 			append("/api/items/")
 			append(id)
-			append("/cover")
-			if (width != null) {
-				append("?width=")
-				append(width)
-			}
+			append("/cover?width=")
+			append(width)
 		}
 	}
 
 	override suspend fun getCoverArt(id: String, size: String?): ByteArray {
-		val width = size.toCoverWidth()
+		val width = AudiobookshelfCoverArt.widthFor(size?.toIntOrNull())
 		val authorId = parseAuthorCoverId(id)
 		val path = if (authorId != null) "/api/authors/$authorId/image" else "/api/items/$id/cover"
-		val params = width?.let { mapOf("width" to it.toString()) } ?: emptyMap()
+		val params = mapOf("width" to width.toString())
 
 		val bytes = client.getBytes(path, params)
 		if (bytes.isNotEmpty()) return bytes
@@ -370,13 +480,6 @@ class AudiobookshelfMusicServer(
 
 		throw ServerException("Audiobookshelf returned an empty cover for $id")
 	}
-
-	/**
-	 * ABS returns an empty body for some covers when `width >= 4096`, so cap the requested size
-	 * (2048 is still larger than any cover we render on screen).
-	 */
-	private fun String?.toCoverWidth(): Int? =
-		this?.toIntOrNull()?.coerceIn(1, MAX_COVER_WIDTH)
 
 	override fun getAvatarUrl(username: String): String? = null
 
@@ -395,6 +498,14 @@ class AudiobookshelfMusicServer(
 	 * For tests: refresh the access token unconditionally, bypassing the expiry check.
 	 */
 	internal suspend fun forceTokenRefreshForTest(): String = client.forceRefresh()
+
+	/**
+	 * For tests: removes the listening progress of [albumId] so the test account stays clean.
+	 */
+	internal suspend fun deleteProgressForTest(albumId: String) {
+		val progressId = client.mediaProgress(albumId)?.id ?: return
+		client.deleteProgress(progressId)
+	}
 
 	private suspend fun bookLibraries(): List<AbsLibrary> {
 		cachedLibraries?.let { return it }
@@ -509,7 +620,6 @@ class AudiobookshelfMusicServer(
 		const val PAGE_SIZE = 100
 		const val RANDOM_ALBUM_LIMIT = 2_000
 		const val BY_YEAR_ALBUM_LIMIT = 2_000
-		const val MAX_COVER_WIDTH = 2_048
 		const val GENRE_QUERY_CONCURRENCY = 4
 		const val GENRE_COVER_COUNT = 4
 

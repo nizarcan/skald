@@ -37,7 +37,9 @@ import ncan.skald.domain.model.DomainExplicitStatus
 import ncan.skald.domain.model.DomainRadio
 import ncan.skald.domain.model.DomainSong
 import ncan.skald.domain.model.DomainSongCollection
+import ncan.skald.domain.playback.mapBookPositionToTrack
 import ncan.skald.domain.repository.PlayerStateRepository
+import ncan.skald.domain.repository.ProgressRepository
 import ncan.skald.domain.repository.SongRepository
 import ncan.skald.playback.exoplayer.ExoControllerHandler
 import ncan.skald.playback.exoplayer.ExoStateHolder
@@ -52,6 +54,7 @@ import ncan.skald.util.Logger
 import java.util.WeakHashMap
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.ZERO
 
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -66,7 +69,8 @@ class PlayerRepository(
 	private val sessionManager: SessionManager,
 	private val snackBarManager: SnackBarManager,
 	private val streamCacheManager: StreamCacheManager,
-	private val connectivityManager: ConnectivityManager
+	private val connectivityManager: ConnectivityManager,
+	private val progressRepository: ProgressRepository
 ) {
 	private val _uiState = MutableStateFlow(PlayerUiState())
 	val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
@@ -122,7 +126,11 @@ class PlayerRepository(
 		playNowInternal(listOf(song), 0)
 	}
 
-	fun playNow(collection: DomainSongCollection, startIndex: Int = 0) {
+	/**
+	 * @param resume when true and [collection] is an album of a server with book progress support,
+	 * playback continues from the server side listening position (unless the book is finished).
+	 */
+	fun playNow(collection: DomainSongCollection, startIndex: Int = 0, resume: Boolean = false) {
 		playNowInternal(
 			if (collection is DomainAlbum) collection.songs.sortedWith(
 				compareBy(
@@ -130,7 +138,8 @@ class PlayerRepository(
 					{ it.trackNumber }
 				)
 			) else collection.songs,
-			startIndex
+			startIndex,
+			resumeAlbumId = if (resume && collection is DomainAlbum) collection.id else null
 		)
 	}
 
@@ -140,32 +149,51 @@ class PlayerRepository(
 
 	private var lastQueueSnapshot: SavedQueueSnapshot? = null
 
-	private fun playNowInternal(songs: List<DomainSong>, startIndex: Int) =
-		launch {
-			lastQueueSnapshot = null
-			val index = startIndex.coerceIn(0, (songs.size - 1).coerceAtLeast(0))
-			val items = withContext(Dispatchers.Default) { songs.map { it.toMediaItem() } }
-			rememberSongs(songs)
-			songs.getOrNull(index)?.let(::rememberCurrentSong)
-			if (songs.isEmpty()) {
-				queueSongsById.clear()
-				currentSongsById.clear()
-			}
+	private fun playNowInternal(
+		songs: List<DomainSong>,
+		startIndex: Int,
+		resumeAlbumId: String? = null
+	) = launch {
+		lastQueueSnapshot = null
+		var index = startIndex.coerceIn(0, (songs.size - 1).coerceAtLeast(0))
+		var startPositionMs = 0L
 
-			controllerHandler?.startOrder(songs.size, index)
-
-			controller?.let { player ->
-				if (songs.isEmpty()) {
-					player.clearMediaItems()
-				} else {
-					player.setMediaItems(items, index, 0L)
-					controllerHandler?.pushOrder()
-					player.prepare()
-					player.play()
+		if (resumeAlbumId != null && sessionManager.progress != null) {
+			val progress = progressRepository.getProgress(resumeAlbumId)
+			if (progress != null && !progress.isFinished && progress.currentTime > ZERO) {
+				val resumePosition = mapBookPositionToTrack(
+					trackDurations = songs.map { it.duration },
+					position = progress.currentTime
+				)
+				if (resumePosition != null) {
+					index = resumePosition.trackIndex
+					startPositionMs = resumePosition.offsetInTrack.inWholeMilliseconds
 				}
 			}
-			checkAndAutoFillQueue()
 		}
+
+		val items = withContext(Dispatchers.Default) { songs.map { it.toMediaItem() } }
+		rememberSongs(songs)
+		songs.getOrNull(index)?.let(::rememberCurrentSong)
+		if (songs.isEmpty()) {
+			queueSongsById.clear()
+			currentSongsById.clear()
+		}
+
+		controllerHandler?.startOrder(songs.size, index)
+
+		controller?.let { player ->
+			if (songs.isEmpty()) {
+				player.clearMediaItems()
+			} else {
+				player.setMediaItems(items, index, startPositionMs)
+				controllerHandler?.pushOrder()
+				player.prepare()
+				player.play()
+			}
+		}
+		checkAndAutoFillQueue()
+	}
 
 	fun togglePlay() {
 		if (!uiState.value.isPaused) {
