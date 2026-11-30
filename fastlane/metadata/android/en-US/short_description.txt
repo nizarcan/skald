@@ -1,1 +1,1 @@
-Subsonic/Jellyfin music streaming app for Android
+Audiobookshelf client for Android

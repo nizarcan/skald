@@ -1,12 +1,12 @@
 /*
- * Navic, a Subsonic music streaming app for Android
+ * Skald, an Audiobookshelf client for Android (fork of Navic)
  * Copyright (c) 2026 paige
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 plugins {
-	alias(libs.plugins.navic.application)
-	alias(libs.plugins.navic.application.compose)
+	alias(libs.plugins.skald.application)
+	alias(libs.plugins.skald.application.compose)
 	alias(libs.plugins.kotlin.serialization)
 }
 
@@ -22,7 +22,7 @@ val isTaskRelease =
 	gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
 
 android {
-	namespace = "paige.navic"
+	namespace = "ncan.skald"
 
 	buildFeatures {
 		resValues = true
@@ -40,10 +40,10 @@ android {
 	}
 
 	defaultConfig {
-		applicationId = "paige.navic"
+		applicationId = "ncan.skald"
 		targetSdk = libs.versions.android.targetSdk.get().toInt()
-		versionCode = 61
-		versionName = "v1.0.0-beta02"
+		versionCode = 1
+		versionName = "v0.1.0-alpha01"
 
 		ndk {
 			abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a"))
@@ -71,7 +71,7 @@ android {
 
 		debug {
 			applicationIdSuffix = ".debug"
-			resValue("string", "app_name", "Navic (Dev)")
+			resValue("string", "app_name", "Skald (Dev)")
 		}
 	}
 
@@ -143,9 +143,9 @@ androidComponents {
 	onVariants { variant ->
 		variant.outputs.forEach { output ->
 			output.outputFileName = if (variant.flavorName == "fdroid") {
-				"Navic.fdroid.apk"
+				"Skald.fdroid.apk"
 			} else {
-				"Navic.apk"
+				"Skald.apk"
 			}
 		}
 	}

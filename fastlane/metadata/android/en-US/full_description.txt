@@ -1,25 +1,11 @@
-<p>Navic is a modern Subsonic/Jellyfin music streaming app for Android.</p>
+<p>Skald is a modern Audiobookshelf client for Android, styled with the Material 3 Expressive design language.</p>
 
-<h2>Features</h2>
-<ul>
-	<li><b>Modern</b>: modern UI styled with the Material 3 Expressive design language</li>
-	<li><b>Highly customisable</b>: almost everything is a setting!</li>
-	<li><b>Works everywhere</b>: access library offline & scrobble offline</li>
-	<li><b>Downloads</b>: download your music, supports download transcoding\* and saving to SD card</li>
-	<li><b>Powerful playback</b>: equaliser, ReplayGain\*, transcoding\*, ALAC support & more</li>
-	<li><b>Discord RPC</b>: show off what you're listening to on Discord, no configuration required <i>(requires up to date Discord app)</i></li>
-	<li><b>Lyrics support</b>: multiple lyric providers & word-by-word lyrics\*</li>
-	<li><b>Radio stations</b>: stream & add internet radio stations</li>
-	<li><b>Home widgets</b>: a couple of home screen widgets are inbuilt</li>
-	<li><b>Share music</b>: share links to music to your friends\*</li>
-	<li><b>Android Auto</b>: control music playback through Android Auto</li>
-	<li><b>Lightweight</b>: Navic is fast, small (~15MB), and uses minimal resources (~150-300MB RAM)</li>
-	<li><b>Compatible</b>: supports older devices and most Subsonic servers</li>
-</ul>
+<p><i>Skald is in early development and is being adapted from a music player into an audiobook client.</i></p>
 
 <h2>Links</h2>
 <ul>
-	<li><a href="https://navic.app/">Website</a></li>
-	<li><a href="https://codeberg.org/paige/Navic">Codeberg</a></li>
-	<li><a href="https://hosted.weblate.org/engage/navic/">Translations</a></li>
+	<li><a href="https://github.com/nizarcan/skald">Source code</a></li>
+	<li><a href="https://github.com/nizarcan/skald/issues">Issue tracker</a></li>
 </ul>
+
+<p>Skald is a fork of <a href="https://codeberg.org/paige/Navic">Navic</a> by paige and contributors, licensed under GPL-3.0.</p>

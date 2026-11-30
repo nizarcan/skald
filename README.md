@@ -6,6 +6,10 @@ A modern **Audiobookshelf** client for Android, styled with the Material 3 Expre
 > Skald is in early development. It is currently being adapted from a Subsonic/Jellyfin music
 > player into an Audiobookshelf client, so expect things to be broken or incomplete.
 
+## Building
+
+See [docs/BUILDING.md](docs/BUILDING.md).
+
 ## License
 
 Skald is free software, licensed under the [GNU General Public License v3.0](LICENSE).

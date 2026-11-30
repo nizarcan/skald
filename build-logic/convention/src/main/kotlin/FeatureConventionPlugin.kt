@@ -1,5 +1,5 @@
 /*
- * Navic, a Subsonic music streaming app for Android
+ * Skald, an Audiobookshelf client for Android (fork of Navic)
  * Copyright (c) 2026 paige
  * SPDX-License-Identifier: GPL-3.0-only
  */
@@ -9,13 +9,13 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.apply
 import org.gradle.kotlin.dsl.configure
-import paige.navic.configureKotlinAndroid
+import ncan.skald.configureKotlinAndroid
 
 class FeatureConventionPlugin: Plugin<Project> {
 	override fun apply(target: Project) {
 		with(target) {
-			apply(plugin = "navic.library")
-			apply(plugin = "navic.library.compose")
+			apply(plugin = "skald.library")
+			apply(plugin = "skald.library.compose")
 
 			extensions.configure<LibraryExtension> {
 				configureKotlinAndroid(this)

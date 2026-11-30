@@ -120,8 +120,8 @@ ksp = { id = "com.google.devtools.ksp", version = "2.3.14" }
 androidx-room3 = { id = "androidx.room3", version.ref = "androidx-room3" }
 
 # Convention Plugins
-navic-application = { id = "navic.application" }
-navic-application-compose = { id = "navic.application.compose" }
-navic-library = { id = "navic.library" }
-navic-library-compose = { id = "navic.library.compose" }
-navic-feature = { id = "navic.feature" } # for the future
+skald-application = { id = "skald.application" }
+skald-application-compose = { id = "skald.application.compose" }
+skald-library = { id = "skald.library" }
+skald-library-compose = { id = "skald.library.compose" }
+skald-feature = { id = "skald.feature" } # for the future
