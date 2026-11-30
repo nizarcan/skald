@@ -9,6 +9,8 @@ package ncan.skald.playback.exoplayer
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
+import android.provider.Settings
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -65,6 +67,8 @@ import ncan.skald.domain.manager.playback.EqualizerManager
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.manager.session.DownloadManager
 import ncan.skald.domain.manager.session.SessionManager
+import ncan.skald.domain.model.ListeningDeviceInfo
+import ncan.skald.domain.repository.ProgressRepository
 import ncan.skald.domain.manager.session.SyncManager
 import ncan.skald.domain.manager.session.connectivity.ConnectivityManager
 import ncan.skald.domain.manager.session.connectivity.ReachabilityFlow
@@ -75,10 +79,13 @@ import ncan.skald.playback.exoplayer.impl.library.AndroidAutoLibrary
 import ncan.skald.playback.exoplayer.impl.library.MediaSessionCallback
 import ncan.skald.playback.exoplayer.impl.listeners.ExoDiscordIntegration
 import ncan.skald.playback.exoplayer.impl.listeners.ExoDiscordIntegrationImpl
+import ncan.skald.playback.exoplayer.impl.listeners.AudiobookProgressExoListener
 import ncan.skald.playback.exoplayer.impl.listeners.ScrobbleExoListener
 import ncan.skald.playback.exoplayer.impl.playback.ExoAudioGainProcessor
 import ncan.skald.playback.exoplayer.impl.playback.ExoEqualizerManager
 import ncan.skald.playback.exoplayer.impl.source.TranscodeMediaSourceFactory
+import ncan.skald.BuildConfig
+import ncan.skald.database.dao.AlbumDao
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 
@@ -94,13 +101,16 @@ class ExoStateHolder(
 	private val syncManager: SyncManager,
 	private val sessionManager: SessionManager,
 	private val connectivityManager: ConnectivityManager,
-	private val downloadManager: DownloadManager
+	private val downloadManager: DownloadManager,
+	private val albumDao: AlbumDao,
+	private val progressRepository: ProgressRepository
 ) {
 	private val mutex = Mutex()
 	private val listenerScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 	private var equalizerJob: Job? = null
 	private var exoEqualizerManager: ExoEqualizerManager? = null
 	private var scrobbleListener: ScrobbleExoListener? = null
+	private var progressListener: AudiobookProgressExoListener? = null
 	private var discordIntegration: ExoDiscordIntegration? = null
 
 	private var isInitialized = false
@@ -370,6 +380,16 @@ class ExoStateHolder(
 			preferenceManager
 		)
 
+		progressListener = AudiobookProgressExoListener(
+			player = player,
+			albumDao = albumDao,
+			progressRepository = progressRepository,
+			sessionManager = sessionManager,
+			syncManager = syncManager,
+			reachability = reachability,
+			deviceInfo = buildListeningDeviceInfo()
+		)
+
 		exoEqualizerManager = ExoEqualizerManager(equalizerManager, context).apply {
 			player.addListener(this)
 			applyEqualizerMode(equalizerManager.config.value.mode)
@@ -377,6 +397,20 @@ class ExoStateHolder(
 				equalizerManager.config.collect { updateConfig() }
 			}
 		}
+	}
+
+	private fun buildListeningDeviceInfo(): ListeningDeviceInfo {
+		val androidId = runCatching {
+			Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+		}.getOrNull()
+
+		return ListeningDeviceInfo(
+			clientName = "Skald",
+			clientVersion = BuildConfig.VERSION_NAME,
+			deviceId = androidId?.takeIf { it.isNotBlank() } ?: Build.FINGERPRINT,
+			manufacturer = Build.MANUFACTURER,
+			model = Build.MODEL
+		)
 	}
 
 	private suspend fun createMediaSession(): MediaLibraryService.MediaLibrarySession =
@@ -444,6 +478,8 @@ class ExoStateHolder(
 		exoEqualizerManager = null
 		scrobbleListener?.release()
 		scrobbleListener = null
+		progressListener?.release()
+		progressListener = null
 		discordIntegration?.release()
 		discordIntegration = null
 

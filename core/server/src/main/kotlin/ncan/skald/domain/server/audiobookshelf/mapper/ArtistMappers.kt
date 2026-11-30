@@ -8,6 +8,7 @@ package ncan.skald.domain.server.audiobookshelf.mapper
 
 import ncan.skald.domain.model.DomainArtist
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsAuthor
+import ncan.skald.domain.server.audiobookshelf.AudiobookshelfCoverArt
 import ncan.skald.domain.server.audiobookshelf.authorCoverId
 
 internal fun AbsAuthor.toDomainArtist(baseUrl: String): DomainArtist {
@@ -19,7 +20,11 @@ internal fun AbsAuthor.toDomainArtist(baseUrl: String): DomainArtist {
 		name = name?.takeIf { it.isNotBlank() } ?: "Unknown Author",
 		albumCount = numBooks ?: 0,
 		coverArtId = if (hasImage) authorCoverId(authorId) else null,
-		artistImageUrl = if (hasImage) authorImageUrl(baseUrl, authorId, null) else null,
+		artistImageUrl = if (hasImage) {
+			authorImageUrl(baseUrl, authorId, AudiobookshelfCoverArt.widthFor(512))
+		} else {
+			null
+		},
 		biography = description?.takeIf { it.isNotBlank() }
 	)
 }

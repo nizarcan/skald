@@ -27,6 +27,9 @@ interface SyncActionDao {
 	@Query("UPDATE SyncActionEntity SET itemId = :newItemId WHERE itemId = :oldItemId")
 	suspend fun updateItemId(oldItemId: String, newItemId: String)
 
+	@Query("DELETE FROM SyncActionEntity WHERE actionType = 'PROGRESS' AND itemId = :itemId")
+	suspend fun removeProgressActions(itemId: String)
+
 	@Query("DELETE FROM SyncActionEntity")
 	suspend fun clearAllActions()
 }

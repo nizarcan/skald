@@ -9,16 +9,21 @@ package ncan.skald.domain.server.audiobookshelf
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.runBlocking
 import ncan.skald.domain.model.DomainAlbumListType
+import ncan.skald.domain.model.ListeningDeviceInfo
 import ncan.skald.domain.server.ServerCredentials
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import java.net.HttpURLConnection
 import java.net.URI
+import kotlin.math.abs
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Live test against a real Audiobookshelf server. Skipped unless [ENV_URL], [ENV_USER] and
@@ -153,7 +158,7 @@ class AudiobookshelfMusicServerLiveTest {
 
 		val cover = server.getCoverArt(atomicHabitsId, size = "4096")
 		assertTrue(cover.isNotEmpty(), "cover art should be downloadable")
-		assertTrue(server.getCoverArtUrl(atomicHabitsId, "4096").endsWith("?width=2048"))
+		assertTrue(server.getCoverArtUrl(atomicHabitsId, "4096").endsWith("?width=1024"))
 	}
 
 	@Test
@@ -182,6 +187,72 @@ class AudiobookshelfMusicServerLiveTest {
 			album.songs.none { it.title.hasAudioFileExtension() },
 			"track titles must not include file extensions: ${album.songs.map { it.title }}"
 		)
+	}
+
+	@Test
+	fun progressAndListeningSessionsRoundTrip() = runBlocking {
+		val server = createServer()
+		val duration = 20_132.seconds
+		val deviceInfo = ListeningDeviceInfo(
+			clientName = "Skald",
+			clientVersion = "live-test",
+			deviceId = "skald-live-test",
+			manufacturer = "Skald",
+			model = "LiveTest"
+		)
+
+		// the account must be left exactly as it was found
+		server.deleteProgressForTest(atomicHabitsId)
+
+		try {
+			assertNull(server.getProgress(atomicHabitsId), "book should have no progress yet")
+
+			server.updateProgress(atomicHabitsId, 120.seconds, duration, isFinished = false)
+			val afterUpdate = assertNotNull(server.getProgress(atomicHabitsId))
+			assertNear(afterUpdate.currentTime, 120.seconds)
+			assertFalse(afterUpdate.isFinished)
+
+			val session = server.startListeningSession(atomicHabitsId, deviceInfo)
+			assertTrue(session.id.isNotBlank(), "a playback session id is required")
+
+			server.syncListeningSession(
+				sessionId = session.id,
+				currentTime = 300.seconds,
+				timeListened = 30.seconds,
+				duration = duration
+			)
+			val afterSync = assertNotNull(server.getProgress(atomicHabitsId))
+			assertNear(afterSync.currentTime, 300.seconds)
+
+			server.syncListeningSession(
+				sessionId = session.id,
+				currentTime = 600.seconds,
+				timeListened = 10.seconds,
+				duration = duration
+			)
+			server.closeListeningSession(
+				sessionId = session.id,
+				currentTime = 610.seconds,
+				timeListened = 10.seconds
+			)
+			val afterClose = assertNotNull(server.getProgress(atomicHabitsId))
+			assertNear(afterClose.currentTime, 610.seconds)
+			assertFalse(afterClose.isFinished)
+
+			server.updateProgress(atomicHabitsId, duration, duration, isFinished = true)
+			val finished = assertNotNull(server.getProgress(atomicHabitsId))
+			assertTrue(finished.isFinished, "the book should be marked finished")
+
+			val all = server.getAllProgress()
+			assertTrue(
+				all.any { it.albumId == atomicHabitsId && it.isFinished },
+				"getAllProgress should include the finished book"
+			)
+		} finally {
+			server.deleteProgressForTest(atomicHabitsId)
+		}
+
+		assertNull(server.getProgress(atomicHabitsId), "progress should be cleaned up")
 	}
 
 	@Test
@@ -217,6 +288,14 @@ class AudiobookshelfMusicServerLiveTest {
 		// the refreshed token must still be usable
 		assertEquals("audiobookshelf", server.serverInfo().type)
 		assertTrue(server.getArtists().isNotEmpty())
+	}
+
+	private fun assertNear(actual: kotlin.time.Duration, expected: kotlin.time.Duration) {
+		val deltaSeconds = abs(actual.inWholeSeconds - expected.inWholeSeconds)
+		assertTrue(
+			deltaSeconds <= 2,
+			"expected a position near $expected, got $actual (${deltaSeconds}s difference)"
+		)
 	}
 
 	private fun String.hasAudioFileExtension(): Boolean {

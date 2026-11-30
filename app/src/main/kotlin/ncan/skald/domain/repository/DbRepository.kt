@@ -51,7 +51,8 @@ class DbRepository(
 	private val radioDao: RadioDao,
 	private val lyricDao: LyricDao,
 	private val syncDao: SyncActionDao,
-	private val sessionManager: SessionManager
+	private val sessionManager: SessionManager,
+	private val progressRepository: ProgressRepository
 ) {
 	private val concurrentRequestLimit = Semaphore(20)
 
@@ -266,6 +267,12 @@ class DbRepository(
 			"DbRepository",
 			"- Sync result: $totalAlbums albums, $finalSongsSynced songs"
 		)
+
+		// book progress is not part of the album payload, mirror it into lastPlayedAt after the
+		// albums were written (a failure here must not fail the library sync)
+		if (sessionManager.progress != null) {
+			runCatching { progressRepository.refreshFromServer() }
+		}
 
 		onProgress(1.0f, R.string.info_syncing_saved)
 		allValidAlbumIds to allValidSongIds

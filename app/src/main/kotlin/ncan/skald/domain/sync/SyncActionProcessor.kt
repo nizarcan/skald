@@ -12,21 +12,27 @@ import ncan.skald.database.dao.PlaylistDao
 import ncan.skald.database.dao.SyncActionDao
 import ncan.skald.database.entity.CreatePlaylistContent
 import ncan.skald.database.entity.PlaylistSongCrossRef
+import ncan.skald.database.entity.ProgressSyncContent
 import ncan.skald.database.entity.SyncActionType
 import ncan.skald.database.mapper.toEntity
 import ncan.skald.domain.manager.session.SessionManager
+import ncan.skald.domain.repository.ProgressRepository
 import ncan.skald.util.Logger
+import kotlin.time.Duration.Companion.milliseconds
 
 class SyncActionProcessor(
 	private val syncDao: SyncActionDao,
 	private val playlistDao: PlaylistDao,
-	private val sessionManager: SessionManager
+	private val sessionManager: SessionManager,
+	private val progressRepository: ProgressRepository
 ) {
 	suspend fun processPending(): Result<Unit> {
 		try {
 			while (true) {
 				val actions = syncDao.getPendingActions()
-				if (actions.isEmpty()) return Result.success(Unit)
+				if (actions.isEmpty()) {
+					return Result.success(Unit)
+				}
 
 				for ((id, actionType, itemId, content, time) in actions) {
 					when (actionType) {
@@ -47,6 +53,49 @@ class SyncActionProcessor(
 						SyncActionType.STAR_3 -> sessionManager.api.setRating(itemId, 3)
 						SyncActionType.STAR_4 -> sessionManager.api.setRating(itemId, 4)
 						SyncActionType.STAR_5 -> sessionManager.api.setRating(itemId, 5)
+
+						SyncActionType.PROGRESS -> {
+							val payload = content?.let {
+								try {
+									Json.decodeFromString<ProgressSyncContent>(it)
+								} catch (_: Exception) {
+									null
+								}
+							}
+
+							if (payload != null) {
+								val progress = sessionManager.progress
+								if (progress != null) {
+									// another device may have listened to the book after this update was
+									// queued, in that case the server position wins
+									val remote = runCatching {
+										progress.getProgress(payload.albumId)
+									}.getOrNull()
+									val remoteUpdatedAt = remote
+										?.lastUpdate
+										?.toEpochMilliseconds()
+
+									val isStale = payload.updatedAtMs > 0L &&
+										remoteUpdatedAt != null &&
+										remoteUpdatedAt > payload.updatedAtMs
+
+									if (isStale) {
+										Logger.i(
+											"SyncActionProcessor",
+											"Skipping stale progress for ${payload.albumId}: " +
+												"server ${remoteUpdatedAt}ms > queued ${payload.updatedAtMs}ms"
+										)
+									} else {
+										progress.updateProgress(
+											albumId = payload.albumId,
+											currentTime = payload.currentTimeMs.milliseconds,
+											duration = payload.durationMs.milliseconds,
+											isFinished = payload.isFinished
+										)
+									}
+								}
+							}
+						}
 
 						SyncActionType.CREATE_PLAYLIST -> {
 							val contentObj = content?.let {
@@ -88,6 +137,11 @@ class SyncActionProcessor(
 						"SyncActionProcessor",
 						"Successfully synced $actionType for $itemId"
 					)
+				}
+
+				// replaying progress may have changed the continue listening shelf
+				if (actions.any { it.actionType == SyncActionType.PROGRESS }) {
+					runCatching { progressRepository.refreshFromServer() }
 				}
 			}
 		} catch (e: CancellationException) {

@@ -11,6 +11,7 @@ import ncan.skald.domain.model.DomainAlbumInfo
 import ncan.skald.domain.model.DomainAlbumListType
 import ncan.skald.domain.model.DomainArtist
 import ncan.skald.domain.model.DomainArtistInfo
+import ncan.skald.domain.model.DomainBookProgress
 import ncan.skald.domain.model.DomainChatMessage
 import ncan.skald.domain.model.DomainGenre
 import ncan.skald.domain.model.DomainPlaybackState
@@ -20,7 +21,10 @@ import ncan.skald.domain.model.DomainSearchResult
 import ncan.skald.domain.model.DomainShare
 import ncan.skald.domain.model.DomainSong
 import ncan.skald.domain.model.DomainUser
+import ncan.skald.domain.model.ListeningDeviceInfo
+import ncan.skald.domain.model.ListeningSession
 import ncan.skald.domain.model.ServerLyrics
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 interface MusicServer {
@@ -99,11 +103,57 @@ interface MusicServer {
 
 	fun getCoverArtUrl(id: String, size: String? = null): String
 
+	/**
+	 * Rewrites an existing cover art URL so the server can render it for a display size of
+	 * [sizePx] pixels. Returns `null` when the server cannot resize covers, in which case callers
+	 * fall back to the generic `size` query parameter.
+	 */
+	fun resizeCoverArtUrl(url: String, sizePx: Int): String? = null
+
 	suspend fun getCoverArt(id: String, size: String? = null): ByteArray
 
 	fun getAvatarUrl(username: String): String?
 
 	fun parseResponseError(contentType: String?, body: String): ServerException?
+}
+
+/**
+ * Optional capability for servers that store audiobook listening progress at book level.
+ */
+interface ProgressServer {
+	/** Returns `null` when the book has no progress yet. */
+	suspend fun getProgress(albumId: String): DomainBookProgress?
+
+	suspend fun getAllProgress(): List<DomainBookProgress>
+
+	suspend fun updateProgress(
+		albumId: String,
+		currentTime: Duration,
+		duration: Duration,
+		isFinished: Boolean
+	)
+
+	/**
+	 * Starts a server side listening session, used for listening statistics. [currentTime] is the
+	 * position the server has saved for the book, which can be used for resume.
+	 */
+	suspend fun startListeningSession(
+		albumId: String,
+		deviceInfo: ListeningDeviceInfo
+	): ListeningSession
+
+	suspend fun syncListeningSession(
+		sessionId: String,
+		currentTime: Duration,
+		timeListened: Duration,
+		duration: Duration
+	)
+
+	suspend fun closeListeningSession(
+		sessionId: String,
+		currentTime: Duration,
+		timeListened: Duration
+	)
 }
 
 interface ChatServer {

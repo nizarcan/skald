@@ -236,4 +236,7 @@ dependencies {
 	implementation(libs.cryptohash)
 	implementation(libs.mimetypes)
 	implementation(libs.kotlinx.coroutines.guava)
+
+	testImplementation(libs.junit)
+	testImplementation(libs.kotlin.test.junit)
 }

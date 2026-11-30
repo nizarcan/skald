@@ -21,6 +21,7 @@ import coil3.request.crossfade
 import coil3.serviceLoaderEnabled
 import coil3.size.Dimension
 import ncan.skald.preferences.PreferenceManager
+import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.manager.runtime.StorageManager
 import ncan.skald.util.network.SkaldDnsResolver
 import ncan.skald.util.network.createHttpClientWithPreferences
@@ -30,14 +31,21 @@ class CoilSingleton(
 	private val context: Context,
 	preferenceManager: PreferenceManager,
 	dnsResolver: SkaldDnsResolver,
-	private val storageManager: StorageManager
+	private val storageManager: StorageManager,
+	private val sessionManager: SessionManager
 ) {
 	private var sharedDiskCache: DiskCache? = null
 	private var sharedMemoryCache: MemoryCache? = null
 
 	@OptIn(ExperimentalCoilApi::class)
 	private val networkFetcher = KtorNetworkFetcherFactory(
-		createHttpClientWithPreferences(preferenceManager, dnsResolver)
+		// cap the per-host concurrency so a cover grid cannot flood a server that resizes images
+		// on the fly; this only affects image loads, API calls and streaming keep their own clients
+		createHttpClientWithPreferences(
+			preferenceManager = preferenceManager,
+			dnsResolver = dnsResolver,
+			maxRequestsPerHost = IMAGE_REQUESTS_PER_HOST
+		)
 	)
 
 	// https://slack-chats.kotlinlang.org/t/8294624/hi-i-m-using-coil-to-load-images-in-compose-and-i-need-to-se
@@ -55,21 +63,23 @@ class CoilSingleton(
 				val targetSize = sizes.minBy { abs(it - width.px) }.toString()
 
 				val uri = url.toUri()
-				val newUri = uri
-					.buildUpon()
-					.appendQueryParameter("size", targetSize)
-					.build()
-
 				val idParam = uri.getQueryParameter("id")
 				val baseKey = idParam ?: request.diskCacheKey
-				val sizedKey = "#size=$targetSize".let { suffix ->
-					idParam?.let { "$it$suffix" } ?: "$url$suffix"
-				}
+
+				// servers with server side image sizing (ABS) get a fixed width bucket in the URL,
+				// everyone else keeps the historical `size` query parameter
+				val serverSizedUrl = sessionManager.api.resizeCoverArtUrl(url, width.px)
+				val sized = sizedCoverArtUrl(
+					baseUrl = url,
+					subsonicTargetSize = targetSize,
+					serverSizedUrl = serverSizedUrl,
+					coverArtId = idParam
+				)
 
 				val diskCache = getDiskCache()
 				val (finalData, finalCacheKey) = when {
-					diskCache.openSnapshot(sizedKey)?.use { true } == true -> {
-						newUri to sizedKey
+					diskCache.openSnapshot(sized.cacheKey)?.use { true } == true -> {
+						sized.url.toUri() to sized.cacheKey
 					}
 
 					baseKey != null && diskCache.openSnapshot(baseKey)?.use { true } == true -> {
@@ -77,7 +87,7 @@ class CoilSingleton(
 					}
 
 					else -> {
-						newUri to sizedKey
+						sized.url.toUri() to sized.cacheKey
 					}
 				}
 
@@ -118,6 +128,10 @@ class CoilSingleton(
 
 	private val sizeInterceptor = SizeInterceptor()
 	private val localCoverInterceptor = LocalCoverInterceptor()
+
+	private companion object {
+		const val IMAGE_REQUESTS_PER_HOST = 4
+	}
 
 	val coilImageLoader: ImageLoader by lazy { getImageLoader() }
 	val staticCoilImageLoader: ImageLoader by lazy { getStaticImageLoader() }

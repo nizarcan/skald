@@ -1,0 +1,563 @@
+/*
+ * Skald, an Audiobookshelf client for Android (fork of Navic)
+ * Copyright (c) 2026 Nizar Can
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+package ncan.skald.playback.exoplayer.impl.listeners
+
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import ncan.skald.database.dao.AlbumDao
+import ncan.skald.database.entity.SongEntity
+import ncan.skald.domain.manager.session.SessionManager
+import ncan.skald.domain.manager.session.SyncManager
+import ncan.skald.domain.manager.session.connectivity.ReachabilityFlow
+import ncan.skald.domain.model.DomainBookProgress
+import ncan.skald.domain.model.ListeningDeviceInfo
+import ncan.skald.domain.playback.BookTransitionReason
+import ncan.skald.domain.playback.decideBookTransition
+import ncan.skald.domain.playback.mapTrackPositionToBook
+import ncan.skald.domain.repository.ProgressRepository
+import ncan.skald.util.Logger
+import ncan.skald.playback.exoplayer.ALBUM_ID_EXTRA
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Reports audiobook listening progress to servers implementing
+ * [ncan.skald.domain.server.ProgressServer] (Audiobookshelf).
+ *
+ * A book is tracked while consecutive media items belong to the same album. The book level position
+ * is computed from the album's track durations, so it is independent of the queue order.
+ *
+ * While playing, a listening session is kept open and synced every [SYNC_INTERVAL_MS] with the wall
+ * clock time actually listened (ABS expects real listening seconds, not position deltas). When
+ * offline or when a request fails, the update is queued through [SyncManager] and replayed later.
+ */
+class AudiobookProgressExoListener(
+	private val player: Player,
+	private val albumDao: AlbumDao,
+	private val progressRepository: ProgressRepository,
+	private val sessionManager: SessionManager,
+	private val syncManager: SyncManager,
+	private val reachability: ReachabilityFlow,
+	private val deviceInfo: ListeningDeviceInfo
+) : Player.Listener {
+	private enum class Kind { SYNC, CLOSE, FINISH }
+
+	private data class Sample(
+		val kind: Kind,
+		val albumId: String,
+		val position: Duration,
+		val duration: Duration,
+		val timeListened: Duration,
+		val sessionId: String?,
+		val refreshMapping: Boolean = false,
+		val sampledAtMs: Long = Clock.System.now().toEpochMilliseconds()
+	)
+
+	/**
+	 * Last observed position inside the currently tracked book, used to close/finish the book after
+	 * the player already moved to a different media item.
+	 */
+	private data class PositionSnapshot(
+		val trackIndex: Int = -1,
+		val positionInTrack: Duration = Duration.ZERO
+	)
+
+	private data class TrackRef(
+		val songId: String,
+		val duration: Duration
+	)
+
+	private val networkScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+	private val mainScope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+	private val samples = Channel<Sample>(Channel.UNLIMITED)
+
+	@Volatile
+	private var bookAlbumId: String? = null
+
+	@Volatile
+	private var sessionId: String? = null
+
+	@Volatile
+	private var tracks: List<TrackRef> = emptyList()
+
+	@Volatile
+	private var snapshot = PositionSnapshot()
+
+	private var trackLoadJob: Job? = null
+	private var tickerJob: Job? = null
+	private var sessionStartJob: Job? = null
+
+	@Volatile
+	private var playing = false
+
+	private var timeListenedMs = 0L
+	private var lastTickMs = 0L
+	private var lastSyncMs = 0L
+	private var released = false
+
+	init {
+		player.addListener(this)
+		networkScope.launch {
+			for (sample in samples) {
+				runCatching { process(sample) }
+			}
+		}
+	}
+
+	private fun MediaItem?.albumId(): String? =
+		this?.mediaMetadata?.extras?.getString(ALBUM_ID_EXTRA)?.takeIf { it.isNotBlank() }
+
+	private fun currentTrackIndex(): Int {
+		val currentId = player.currentMediaItem?.mediaId ?: return -1
+		return tracks.indexOfFirst { it.songId == currentId }
+	}
+
+	/**
+	 * Remembers the position inside the current book. Must be called on the player's thread.
+	 */
+	private fun captureSnapshot(atEnd: Boolean = false) {
+		val index = currentTrackIndex()
+		if (index < 0) return
+
+		val position = if (atEnd) {
+			tracks.getOrNull(index)?.duration ?: Duration.ZERO
+		} else {
+			player.currentPosition.coerceAtLeast(0L).milliseconds
+		}
+
+		snapshot = PositionSnapshot(trackIndex = index, positionInTrack = position)
+	}
+
+	private fun beginBook(albumId: String) {
+		bookAlbumId = albumId
+		tracks = emptyList()
+		sessionId = null
+		timeListenedMs = 0L
+		snapshot = PositionSnapshot()
+
+		trackLoadJob?.cancel()
+		trackLoadJob = networkScope.launch {
+			val albumTracks = runCatching {
+				albumDao.getAlbumById(albumId)?.songs
+					?.sortedWith(
+						compareBy<SongEntity> { it.discNumber }.thenBy { it.trackNumber }
+					)
+					?.map { TrackRef(songId = it.songId, duration = it.duration) }
+					.orEmpty()
+			}.getOrDefault(emptyList())
+
+			if (bookAlbumId == albumId) {
+				tracks = albumTracks
+				mainScope.launch { captureSnapshot() }
+			}
+		}
+	}
+
+	private fun maybeStartSession() {
+		if (sessionId != null || sessionStartJob?.isActive == true) return
+
+		val albumId = bookAlbumId ?: return
+		if (!reachability.isReachable.value) return
+
+		startSession(albumId, attempt = 0)
+	}
+
+	private fun startSession(albumId: String, attempt: Int) {
+		val server = sessionManager.progress ?: return
+
+		sessionStartJob = networkScope.launch {
+			runCatching { server.startListeningSession(albumId, deviceInfo) }
+				.onSuccess { session ->
+					if (bookAlbumId == albumId) {
+						sessionId = session.id
+						Logger.i(TAG, "Started listening session ${session.id} for $albumId")
+					}
+				}
+				.onFailure { error ->
+					Logger.w(
+						TAG,
+						"Could not start listening session for $albumId (attempt ${attempt + 1})",
+						error
+					)
+
+					if (attempt < MAX_SESSION_START_ATTEMPTS && playing) {
+						networkScope.launch {
+							delay(SESSION_RETRY_DELAY_MS)
+							if (bookAlbumId == albumId && sessionId == null && playing) {
+								startSession(albumId, attempt + 1)
+							}
+						}
+					}
+				}
+		}
+	}
+
+	private fun leaveBook(finished: Boolean) {
+		if (bookAlbumId == null) return
+
+		emit(if (finished) Kind.FINISH else Kind.CLOSE)
+		resetBook()
+	}
+
+	private fun resetBook() {
+		trackLoadJob?.cancel()
+		trackLoadJob = null
+		sessionStartJob?.cancel()
+		sessionStartJob = null
+		stopTicker()
+
+		bookAlbumId = null
+		sessionId = null
+		tracks = emptyList()
+		timeListenedMs = 0L
+		snapshot = PositionSnapshot()
+	}
+
+	private fun emit(kind: Kind, refreshMapping: Boolean = false) {
+		val albumId = bookAlbumId ?: return
+
+		// nothing has been played yet (e.g. a restored but paused queue): never create progress or
+		// listening sessions out of thin air, only close an already started session
+		if (timeListenedMs <= 0L && kind != Kind.FINISH && sessionId == null) return
+
+		val items = tracks
+		if (items.isEmpty()) return
+
+		val durations = items.map { it.duration }
+		val total = durations.fold(Duration.ZERO) { acc, track -> acc + track }
+		val snap = snapshot
+		val trackIndex = if (snap.trackIndex in durations.indices) {
+			snap.trackIndex
+		} else {
+			currentTrackIndex()
+		}
+		if (trackIndex !in durations.indices) return
+
+		val effectivePosition = if (kind == Kind.FINISH) {
+			total
+		} else {
+			mapTrackPositionToBook(
+				trackDurations = durations,
+				trackIndex = trackIndex,
+				offsetInTrack = snap.positionInTrack
+			)
+		}
+		val listened = timeListenedMs.coerceAtLeast(0L).milliseconds
+
+		timeListenedMs = 0L
+
+		samples.trySend(
+			Sample(
+				kind = kind,
+				albumId = albumId,
+				position = effectivePosition,
+				duration = total,
+				timeListened = listened,
+				sessionId = sessionId,
+				refreshMapping = refreshMapping
+			)
+		)
+
+		progressRepository.remember(
+			DomainBookProgress(
+				albumId = albumId,
+				currentTime = effectivePosition,
+				duration = total,
+				progress = if (total > Duration.ZERO) {
+					(effectivePosition / total).toFloat().coerceIn(0f, 1f)
+				} else {
+					0f
+				},
+				isFinished = kind == Kind.FINISH,
+				lastUpdate = Clock.System.now()
+			)
+		)
+	}
+
+	private suspend fun process(sample: Sample) {
+		val server = sessionManager.progress ?: return
+		val online = reachability.isReachable.value
+
+		when (sample.kind) {
+			Kind.SYNC -> {
+				if (online && sample.sessionId != null) {
+					runCatching {
+						server.syncListeningSession(
+							sessionId = sample.sessionId,
+							currentTime = sample.position,
+							timeListened = sample.timeListened,
+							duration = sample.duration
+						)
+					}.onSuccess {
+						syncManager.clearQueuedProgress(sample.albumId)
+					}.onFailure {
+						queue(sample)
+					}
+				} else if (online) {
+					runCatching {
+						server.updateProgress(
+							albumId = sample.albumId,
+							currentTime = sample.position,
+							duration = sample.duration,
+							isFinished = false
+						)
+					}.onSuccess {
+						syncManager.clearQueuedProgress(sample.albumId)
+					}.onFailure {
+						queue(sample)
+					}
+				} else {
+					queue(sample)
+				}
+
+				if (sample.refreshMapping) {
+					progressRepository.refreshFromServer()
+				}
+			}
+
+			Kind.CLOSE -> {
+				if (online && sample.sessionId != null) {
+					runCatching {
+						server.closeListeningSession(
+							sessionId = sample.sessionId,
+							currentTime = sample.position,
+							timeListened = sample.timeListened
+						)
+					}.onFailure { queue(sample) }
+				} else if (online) {
+					runCatching {
+						server.updateProgress(
+							albumId = sample.albumId,
+							currentTime = sample.position,
+							duration = sample.duration,
+							isFinished = false
+						)
+					}.onFailure { queue(sample) }
+				} else {
+					queue(sample)
+				}
+
+				progressRepository.refreshFromServer()
+			}
+
+			Kind.FINISH -> {
+				if (online) {
+					runCatching {
+						server.updateProgress(
+							albumId = sample.albumId,
+							currentTime = sample.duration,
+							duration = sample.duration,
+							isFinished = true
+						)
+					}.onSuccess {
+						syncManager.clearQueuedProgress(sample.albumId)
+					}.onFailure {
+						queue(sample)
+					}
+
+					if (sample.sessionId != null) {
+						runCatching {
+							server.closeListeningSession(
+								sessionId = sample.sessionId,
+								currentTime = sample.duration,
+								timeListened = sample.timeListened
+							)
+						}
+					}
+				} else {
+					queue(sample)
+				}
+
+				progressRepository.refreshFromServer()
+			}
+		}
+	}
+
+	private fun queue(sample: Sample) {
+		syncManager.enqueueProgress(
+			albumId = sample.albumId,
+			currentTime = sample.position,
+			duration = sample.duration,
+			isFinished = sample.kind == Kind.FINISH,
+			updatedAtMs = sample.sampledAtMs
+		)
+	}
+
+	private fun startTicker() {
+		if (tickerJob?.isActive == true) return
+
+		lastTickMs = Clock.System.now().toEpochMilliseconds()
+		lastSyncMs = lastTickMs
+
+		tickerJob = mainScope.launch {
+			while (isActive) {
+				delay(TICK_INTERVAL_MS)
+
+				val now = Clock.System.now().toEpochMilliseconds()
+				val elapsed = (now - lastTickMs).coerceAtLeast(0L)
+				lastTickMs = now
+
+				if (player.isPlaying) {
+					captureSnapshot()
+					timeListenedMs += elapsed
+
+					if (now - lastSyncMs >= SYNC_INTERVAL_MS) {
+						lastSyncMs = now
+						emit(Kind.SYNC)
+					}
+				}
+			}
+		}
+	}
+
+	private fun stopTicker() {
+		tickerJob?.cancel()
+		tickerJob = null
+	}
+
+	override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+		if (sessionManager.progress == null) return
+
+		val decision = decideBookTransition(
+			previousAlbumId = bookAlbumId,
+			previousTrackDurations = tracks.map { it.duration },
+			previousTrackIndex = snapshot.trackIndex,
+			previousPositionInTrack = snapshot.positionInTrack,
+			newAlbumId = mediaItem.albumId(),
+			reason = reason.toBookTransitionReason()
+		)
+
+		if (decision.keepBook) {
+			// another track of the same book: same listening session, just move the snapshot
+			captureSnapshot()
+			return
+		}
+
+		if (decision.closePrevious) {
+			leaveBook(finished = decision.finishPrevious)
+		}
+
+		decision.beginAlbumId?.let(::beginBook)
+	}
+
+	private fun Int.toBookTransitionReason(): BookTransitionReason = when (this) {
+		Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
+		Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> BookTransitionReason.AUTO_ADVANCE
+
+		Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> BookTransitionReason.USER_SKIP
+
+		else -> BookTransitionReason.QUEUE_CHANGED
+	}
+
+	override fun onIsPlayingChanged(isPlaying: Boolean) {
+		playing = isPlaying
+		if (sessionManager.progress == null) return
+
+		if (isPlaying) {
+			maybeStartSession()
+			startTicker()
+		} else {
+			if (tickerJob?.isActive == true) {
+				val now = Clock.System.now().toEpochMilliseconds()
+				timeListenedMs += (now - lastTickMs).coerceIn(0L, SYNC_INTERVAL_MS)
+			}
+			stopTicker()
+			captureSnapshot()
+			emit(Kind.SYNC, refreshMapping = true)
+		}
+	}
+
+	override fun onPlaybackStateChanged(playbackState: Int) {
+		if (sessionManager.progress == null) return
+
+		when (playbackState) {
+			Player.STATE_ENDED -> {
+				captureSnapshot(atEnd = true)
+
+				val decision = decideBookTransition(
+					previousAlbumId = bookAlbumId,
+					previousTrackDurations = tracks.map { it.duration },
+					previousTrackIndex = snapshot.trackIndex,
+					previousPositionInTrack = snapshot.positionInTrack,
+					newAlbumId = null,
+					reason = BookTransitionReason.ENDED
+				)
+
+				if (decision.closePrevious) {
+					leaveBook(finished = decision.finishPrevious)
+				}
+			}
+
+			Player.STATE_IDLE -> {
+				stopTicker()
+				leaveBook(finished = false)
+			}
+		}
+	}
+
+	override fun onPositionDiscontinuity(
+		oldPosition: Player.PositionInfo,
+		newPosition: Player.PositionInfo,
+		reason: Int
+	) {
+		if (sessionManager.progress == null) return
+
+		if (oldPosition.mediaItemIndex != newPosition.mediaItemIndex) {
+			// the player already points at the new item; remember exactly where the item that is
+			// ending stopped so closing/finishing the previous book uses the right position
+			val oldMediaId = runCatching {
+				player.getMediaItemAt(oldPosition.mediaItemIndex).mediaId
+			}.getOrNull()
+			val oldTrackIndex = tracks.indexOfFirst { it.songId == oldMediaId }
+
+			if (oldTrackIndex >= 0) {
+				snapshot = PositionSnapshot(
+					trackIndex = oldTrackIndex,
+					positionInTrack = oldPosition.positionMs.coerceAtLeast(0L).milliseconds
+				)
+			}
+			return
+		}
+
+		captureSnapshot()
+
+		if (reason == Player.DISCONTINUITY_REASON_SEEK && bookAlbumId != null) {
+			emit(Kind.SYNC)
+		}
+	}
+
+	fun release() {
+		if (released) return
+		released = true
+
+		stopTicker()
+		captureSnapshot()
+		emit(Kind.CLOSE)
+		samples.close()
+		player.removeListener(this)
+		mainScope.cancel()
+	}
+
+	private companion object {
+		const val TAG = "AudiobookProgress"
+		const val TICK_INTERVAL_MS = 1_000L
+		const val SYNC_INTERVAL_MS = 15_000L
+		const val MAX_SESSION_START_ATTEMPTS = 2
+		const val SESSION_RETRY_DELAY_MS = 5_000L
+	}
+}

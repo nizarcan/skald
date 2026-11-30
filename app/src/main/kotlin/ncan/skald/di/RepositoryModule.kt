@@ -16,6 +16,7 @@ import ncan.skald.domain.repository.GenreRepository
 import ncan.skald.domain.repository.LyricsRepository
 import ncan.skald.domain.repository.PlayerStateRepository
 import ncan.skald.domain.repository.PlaylistRepository
+import ncan.skald.domain.repository.ProgressRepository
 import ncan.skald.domain.repository.RadioRepository
 import ncan.skald.domain.repository.SearchRepository
 import ncan.skald.domain.repository.ShareRepository
@@ -30,6 +31,7 @@ val repositoryModule = module {
 	singleOf(::LyricsRepository)
 	singleOf(::PlayerStateRepository)
 	singleOf(::PlaylistRepository)
+	singleOf(::ProgressRepository)
 	singleOf(::RadioRepository)
 	singleOf(::SearchRepository)
 	singleOf(::ShareRepository)

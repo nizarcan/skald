@@ -19,13 +19,29 @@ enum class SyncActionType {
 	// this is dumb but it works so whatever
 	STAR_0, STAR_1, STAR_2, STAR_3, STAR_4, STAR_5,
 
-	CREATE_PLAYLIST
+	CREATE_PLAYLIST,
+
+	/**
+	 * Listening progress of an album. Only the latest entry per album is kept
+	 * (see `SyncActionDao.removeProgressActions`), see [ProgressSyncContent].
+	 */
+	PROGRESS
 }
 
 @Serializable
 data class CreatePlaylistContent(
 	val name: String,
 	val songIds: List<String>
+)
+
+@Serializable
+data class ProgressSyncContent(
+	val albumId: String,
+	val currentTimeMs: Long,
+	val durationMs: Long,
+	val isFinished: Boolean,
+	/** Wall clock time of the update, used to avoid overwriting newer progress on replay. */
+	val updatedAtMs: Long = 0L
 )
 
 @Entity
