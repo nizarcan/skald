@@ -24,11 +24,16 @@ fun DomainAlbumListType.toSqlQuery(
 		DomainAlbumListType.Highest,
 		DomainAlbumListType.Newest,
 		DomainAlbumListType.Random,
-		DomainAlbumListType.Recent,
 		DomainAlbumListType.Year -> {}
 
 		DomainAlbumListType.Frequent -> {
 			whereClauses.add("playCount != 0")
+		}
+
+		// only albums that were actually played: servers that don't report play history (e.g.
+		// Audiobookshelf in this phase) leave lastPlayedAt null for the whole library
+		DomainAlbumListType.Recent -> {
+			whereClauses.add("lastPlayedAt IS NOT NULL")
 		}
 
 		is DomainAlbumListType.ByGenre -> {

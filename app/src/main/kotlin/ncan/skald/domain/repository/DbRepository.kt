@@ -224,17 +224,21 @@ class DbRepository(
 
 				for (album in albumChannel) {
 					val summary = summariesMap[album.id]
+					// summaries may not carry artist data (ABS list items have no author ids); a blank
+					// override would clobber the (correct) values from the full album
 					val albumEntity = album.toEntity(
-						artistIdOverride = summary?.artistId,
-						artistNameOverride = summary?.artistName
+						artistIdOverride = summary?.artistId?.takeIf { it.isNotBlank() },
+						artistNameOverride = summary?.artistName?.takeIf { it.isNotBlank() }
 					)
 					albumBatch.add(albumEntity)
 					allValidAlbumIds.add(albumEntity.albumId)
 
 					album.songs.forEach { song ->
 						val songEntity = song.toEntity(
-							artistIdOverride = albumEntity.artistId.takeIf { song.artistId.isBlank() },
-							artistNameOverride = albumEntity.artistName.takeIf { song.artistName.isNullOrBlank() }
+							artistIdOverride = albumEntity.artistId
+								.takeIf { song.artistId.isBlank() && it.isNotBlank() },
+							artistNameOverride = albumEntity.artistName
+								.takeIf { song.artistName.isNullOrBlank() && !it.isNullOrBlank() }
 						)
 						songBatch.add(songEntity)
 						allValidSongIds.add(songEntity.songId)

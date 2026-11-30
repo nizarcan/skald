@@ -30,4 +30,19 @@ dependencies {
 	implementation(libs.androidx.media3.decoder.ffmpeg)
 	implementation(libs.androidx.annotation)
 	implementation(libs.androidx.annotation.experimental)
+
+	testImplementation(libs.junit)
+	testImplementation(libs.kotlin.test.junit)
+	testImplementation(libs.ktor.client.okhttp)
+}
+
+// the live Audiobookshelf tests only run when these env vars are set, make that part of the task inputs
+// (the password itself is not tracked, only whether it is present)
+tasks.withType<Test>().configureEach {
+	inputs.property("absUrl", providers.environmentVariable("ABS_URL").orElse(""))
+	inputs.property("absUser", providers.environmentVariable("ABS_USER").orElse(""))
+	inputs.property(
+		"absPassPresent",
+		providers.environmentVariable("ABS_PASS").map { it.isNotEmpty() }.orElse(false)
+	)
 }

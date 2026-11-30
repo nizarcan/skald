@@ -34,6 +34,7 @@ jellyfin-sdk = "1.9.4"
 koin = "4.2.2"
 kotlinxCoroutines = "1.11.0"
 mimeTypes = "2.0.0"
+junit = "4.13.2"
 pagingCommon = "3.5.3"
 recyclerview = "1.4.0"
 
@@ -110,6 +111,10 @@ jellyfin-core = { module = "org.jellyfin.sdk:jellyfin-core", version.ref = "jell
 jellyfin-model = { module = "org.jellyfin.sdk:jellyfin-model", version.ref = "jellyfin-sdk" }
 desugar_jdk_libs = { module = "com.android.tools:desugar_jdk_libs", version = "2.1.5" }
 antisocialcord = { module = "com.github.Nightdavisao:antisocialcord-kt", version = "c99fbe1" }
+
+# Tests
+junit = { module = "junit:junit", version.ref = "junit" }
+kotlin-test-junit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

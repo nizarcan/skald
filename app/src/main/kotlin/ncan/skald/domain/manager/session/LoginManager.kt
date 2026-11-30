@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 import ncan.skald.domain.repository.DbRepository
 import ncan.skald.domain.server.AuthMethod
 import ncan.skald.domain.server.InvalidCredentialsException
+import ncan.skald.domain.server.audiobookshelf.AudiobookshelfMusicServerFactory
 import ncan.skald.domain.server.jellyfin.JellyfinMusicServerFactory
 import ncan.skald.domain.sync.SyncCoordinator
 import ncan.skald.ui.core.LoginEvent
@@ -46,7 +47,8 @@ class LoginManager(
 	private val syncManager: SyncManager,
 	private val syncCoordinator: SyncCoordinator,
 	private val downloadManager: DownloadManager,
-	private val jellyfinFactory: JellyfinMusicServerFactory
+	private val jellyfinFactory: JellyfinMusicServerFactory,
+	private val audiobookshelfFactory: AudiobookshelfMusicServerFactory
 ) {
 	val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 	private val mainScope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
@@ -78,7 +80,11 @@ class LoginManager(
 	) { instanceBlank, usernameBlank, secretBlank, method, shown ->
 		LoginFormState(
 			instanceError = shown && instanceBlank,
-			usernameError = shown && (method == AuthMethod.Token || method == AuthMethod.Jellyfin) && usernameBlank,
+			usernameError = shown && (
+				method == AuthMethod.Token ||
+					method == AuthMethod.Jellyfin ||
+					method == AuthMethod.Audiobookshelf
+			) && usernameBlank,
 			passwordError = shown && secretBlank
 		)
 	}.stateIn(
@@ -143,7 +149,8 @@ class LoginManager(
 
 		val invalidField = when {
 			url.isBlank() -> LoginField.Instance
-			(method == AuthMethod.Token || method == AuthMethod.Jellyfin) && username.isBlank() -> LoginField.Username
+			(method == AuthMethod.Token || method == AuthMethod.Jellyfin ||
+				method == AuthMethod.Audiobookshelf) && username.isBlank() -> LoginField.Username
 			secret.isBlank() -> LoginField.Password
 			else -> null
 		}
@@ -168,6 +175,10 @@ class LoginManager(
 					AuthMethod.Jellyfin -> {
 						val creds = jellyfinFactory.authenticate(normalizedUrl, username, secret)
 						sessionManager.loginJellyfin(normalizedUrl, creds)
+					}
+					AuthMethod.Audiobookshelf -> {
+						val creds = audiobookshelfFactory.authenticate(normalizedUrl, username, secret)
+						sessionManager.loginAudiobookshelf(normalizedUrl, creds)
 					}
 				}
 			} catch (_: InvalidCredentialsException) {

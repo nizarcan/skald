@@ -74,7 +74,9 @@ fun LoginScreenFields(
 				showKeyboardOnFocus = true
 			),
 			onKeyboardAction = KeyboardActionHandler {
-				if (authMethod == AuthMethod.Token || authMethod == AuthMethod.Jellyfin) {
+				if (authMethod == AuthMethod.Token || authMethod == AuthMethod.Jellyfin ||
+					authMethod == AuthMethod.Audiobookshelf
+				) {
 					usernameFocusRequester.requestFocus()
 				} else {
 					passwordFocusRequester.requestFocus()
@@ -85,7 +87,9 @@ fun LoginScreenFields(
 		LoginScreenSuggestionChips(instanceState = instanceState)
 
 		AnimatedVisibility(
-			visible = authMethod != AuthMethod.Jellyfin && supportsApiKeyAuthentication
+			visible = authMethod != AuthMethod.Jellyfin &&
+				authMethod != AuthMethod.Audiobookshelf &&
+				supportsApiKeyAuthentication
 		) {
 			SingleChoiceSegmentedButtonRow(
 				modifier = Modifier
@@ -107,6 +111,8 @@ fun LoginScreenFields(
 								AuthMethod.Token -> stringResource(R.string.option_account_subsonic)
 								AuthMethod.ApiKey -> stringResource(R.string.option_account_api_key)
 								AuthMethod.Jellyfin -> stringResource(R.string.option_account_jellyfin)
+								AuthMethod.Audiobookshelf ->
+									stringResource(R.string.option_account_audiobookshelf)
 							}
 							Text(label)
 						}
@@ -115,7 +121,9 @@ fun LoginScreenFields(
 			}
 		}
 
-		if (authMethod == AuthMethod.Token || authMethod == AuthMethod.Jellyfin) {
+		if (authMethod == AuthMethod.Token || authMethod == AuthMethod.Jellyfin ||
+			authMethod == AuthMethod.Audiobookshelf
+		) {
 			OutlinedTextField(
 				modifier = Modifier
 					.height(70.dp)
