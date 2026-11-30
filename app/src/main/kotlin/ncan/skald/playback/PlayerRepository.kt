@@ -33,11 +33,17 @@ import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.manager.session.connectivity.ConnectivityManager
 import ncan.skald.domain.manager.ui.SnackBarManager
 import ncan.skald.domain.model.DomainAlbum
+import ncan.skald.domain.model.DomainChapter
 import ncan.skald.domain.model.DomainExplicitStatus
 import ncan.skald.domain.model.DomainRadio
 import ncan.skald.domain.model.DomainSong
 import ncan.skald.domain.model.DomainSongCollection
+import ncan.skald.domain.playback.AudiobookPlaybackState
+import ncan.skald.domain.playback.chapterIndexAt
 import ncan.skald.domain.playback.mapBookPositionToTrack
+import ncan.skald.domain.playback.mapTrackPositionToBook
+import ncan.skald.domain.repository.AudiobookBook
+import ncan.skald.domain.repository.AudiobookChapterRepository
 import ncan.skald.domain.repository.PlayerStateRepository
 import ncan.skald.domain.repository.ProgressRepository
 import ncan.skald.domain.repository.SongRepository
@@ -55,6 +61,8 @@ import java.util.WeakHashMap
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.ZERO
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -70,10 +78,18 @@ class PlayerRepository(
 	private val snackBarManager: SnackBarManager,
 	private val streamCacheManager: StreamCacheManager,
 	private val connectivityManager: ConnectivityManager,
-	private val progressRepository: ProgressRepository
+	private val progressRepository: ProgressRepository,
+	private val audiobookChapterRepository: AudiobookChapterRepository
 ) {
 	private val _uiState = MutableStateFlow(PlayerUiState())
 	val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+	private val _audiobookState = MutableStateFlow(AudiobookPlaybackState())
+	val audiobookState: StateFlow<AudiobookPlaybackState> = _audiobookState.asStateFlow()
+
+	@Volatile
+	private var currentBook: AudiobookBook? = null
+
 	private val scope = CoroutineScope(Dispatchers.Main)
 
 	private val controllerFuture by lazy {
@@ -120,6 +136,107 @@ class PlayerRepository(
 
 	init {
 		connectService()
+		observeAudiobookState()
+	}
+
+	private fun observeAudiobookState() = launch {
+		var observedAlbumId: String? = null
+
+		uiState.collect { state ->
+			val song = state.currentSong
+			val albumId = song?.albumId
+			if (song == null || albumId == null) {
+				observedAlbumId = null
+				currentBook = null
+				_audiobookState.value = AudiobookPlaybackState()
+				return@collect
+			}
+
+			if (albumId != observedAlbumId) {
+				observedAlbumId = albumId
+				currentBook = audiobookChapterRepository.book(albumId)
+			}
+
+			val isBook = sessionManager.progress != null
+			val book = currentBook
+			if (book == null) {
+				_audiobookState.value = AudiobookPlaybackState(albumId = albumId, isBook = isBook)
+				return@collect
+			}
+
+			val trackIndex = book.tracks.indexOfFirst { it.songId == song.id }
+			if (trackIndex < 0) {
+				_audiobookState.value = AudiobookPlaybackState(albumId = albumId, isBook = isBook)
+				return@collect
+			}
+
+			val positionInTrack = (song.duration * state.progress.toDouble()).coerceAtLeast(ZERO)
+			val bookPosition = mapTrackPositionToBook(
+				trackDurations = book.tracks.map { it.duration },
+				trackIndex = trackIndex,
+				offsetInTrack = positionInTrack
+			)
+
+			_audiobookState.value = AudiobookPlaybackState(
+				albumId = albumId,
+				isBook = sessionManager.progress != null,
+				chapters = book.chapters,
+				chapterIndex = chapterIndexAt(book.chapters, bookPosition),
+				bookPosition = bookPosition,
+				bookDuration = book.duration
+			)
+		}
+	}
+
+	private fun seekToBookPosition(position: Duration) = launch(Dispatchers.Main.immediate) {
+		val book = currentBook ?: return@launch
+		val controller = controller ?: return@launch
+		val clamped = position.coerceIn(Duration.ZERO, book.duration)
+
+		val target = mapBookPositionToTrack(
+			trackDurations = book.tracks.map { it.duration },
+			position = clamped
+		) ?: return@launch
+
+		val songId = book.tracks.getOrNull(target.trackIndex)?.songId ?: return@launch
+		val itemIndex = (0 until controller.mediaItemCount).firstOrNull { index ->
+			controller.getMediaItemAt(index).mediaId == songId
+		} ?: return@launch
+
+		controller.seekTo(itemIndex, target.offsetInTrack.inWholeMilliseconds)
+	}
+
+	fun seekToChapter(chapterIndex: Int) = launch(Dispatchers.Main.immediate) {
+		val chapters = _audiobookState.value.chapters
+		chapters.getOrNull(chapterIndex)?.let { seekToBookPosition(it.start) }
+	}
+
+	fun skipBackward() = launch(Dispatchers.Main.immediate) {
+		val state = _audiobookState.value
+		val delta = preferenceManager.skipBackSeconds.seconds
+
+		if (state.isBook) {
+			seekToBookPosition((state.bookPosition - delta).coerceAtLeast(ZERO))
+		} else {
+			val controller = controller ?: return@launch
+			controller.seekTo((controller.currentPosition - delta.inWholeMilliseconds).coerceAtLeast(0L))
+		}
+	}
+
+	fun skipForward() = launch(Dispatchers.Main.immediate) {
+		val state = _audiobookState.value
+		val delta = preferenceManager.skipForwardSeconds.seconds
+
+		if (state.isBook) {
+			seekToBookPosition((state.bookPosition + delta).coerceAtMost(state.bookDuration))
+		} else {
+			val controller = controller ?: return@launch
+			val duration = controller.duration
+			val target = controller.currentPosition + delta.inWholeMilliseconds
+			controller.seekTo(
+				if (duration > 0) target.coerceAtMost(duration) else target
+			)
+		}
 	}
 
 	fun playNow(song: DomainSong) {
@@ -631,16 +748,11 @@ class PlayerRepository(
 	}
 
 	fun next() = launch(Dispatchers.Main.immediate) {
-		if (controller?.hasNextMediaItem() == true) controller?.seekToNextMediaItem()
+		controller?.seekToNext()
 	}
 
 	fun previous() = launch(Dispatchers.Main.immediate) {
-		val controller = controller ?: return@launch
-		if (controller.hasPreviousMediaItem() && controller.currentPosition <= 1000) {
-			controller.seekToPreviousMediaItem()
-		} else {
-			controller.seekTo(0)
-		}
+		controller?.seekToPrevious()
 	}
 
 	fun toggleShuffle() {

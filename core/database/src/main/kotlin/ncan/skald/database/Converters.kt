@@ -7,6 +7,9 @@
 package ncan.skald.database
 
 import androidx.room3.ColumnTypeConverter
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import ncan.skald.domain.model.DomainChapter
 import ncan.skald.domain.model.DomainContributor
 import ncan.skald.domain.model.DomainExplicitStatus
 import ncan.skald.domain.model.DomainReplayGain
@@ -123,4 +126,47 @@ class Converters {
 	@ColumnTypeConverter
 	fun toExplicitStatus(ordinal: Int) =
 		DomainExplicitStatus.entries.getOrNull(ordinal) ?: DomainExplicitStatus.Unknown
+
+	// List<DomainChapter>
+	private val chaptersJson = Json { ignoreUnknownKeys = true }
+
+	@Serializable
+	private data class ChapterRecord(
+		val id: Int? = null,
+		val title: String,
+		val startMs: Long,
+		val endMs: Long
+	)
+
+	@ColumnTypeConverter
+	fun fromChapterList(chapters: List<DomainChapter>?): String? {
+		if (chapters == null) return null
+
+		return chaptersJson.encodeToString(
+			chapters.map { chapter ->
+				ChapterRecord(
+					id = chapter.id,
+					title = chapter.title,
+					startMs = chapter.start.inWholeMilliseconds,
+					endMs = chapter.end.inWholeMilliseconds
+				)
+			}
+		)
+	}
+
+	@ColumnTypeConverter
+	fun toChapterList(data: String?): List<DomainChapter>? {
+		if (data.isNullOrBlank()) return null
+
+		return runCatching {
+			chaptersJson.decodeFromString<List<ChapterRecord>>(data).map { record ->
+				DomainChapter(
+					id = record.id,
+					title = record.title,
+					start = record.startMs.milliseconds,
+					end = record.endMs.milliseconds
+				)
+			}
+		}.getOrDefault(emptyList())
+	}
 }

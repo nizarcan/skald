@@ -22,6 +22,8 @@ import kotlinx.coroutines.cancel
 import ncan.skald.domain.repository.PlayerStateRepository
 import ncan.skald.playback.exoplayer.ExoStateHolder.Companion.COMMAND_REPEAT
 import ncan.skald.playback.exoplayer.ExoStateHolder.Companion.COMMAND_SHUFFLE
+import ncan.skald.playback.exoplayer.ExoStateHolder.Companion.COMMAND_SKIP_BACK
+import ncan.skald.playback.exoplayer.ExoStateHolder.Companion.COMMAND_SKIP_FORWARD
 import ncan.skald.playback.exoplayer.impl.BetterShuffleOrder
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.withContext
@@ -32,6 +34,8 @@ internal class MediaSessionCallback(
 	private val stateRepository: PlayerStateRepository,
 	private val instance: ExoPlayer,
 	private val library: AndroidAutoLibrary,
+	private val onSkipBack: () -> Unit,
+	private val onSkipForward: () -> Unit,
 ) : MediaLibraryService.MediaLibrarySession.Callback {
 	private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -58,6 +62,8 @@ internal class MediaSessionCallback(
 				add(SessionCommand(COMMAND_SHUFFLE, Bundle.EMPTY))
 				add(SessionCommand(COMMAND_SHUFFLE_STATE, Bundle.EMPTY))
 				add(SessionCommand(COMMAND_REPEAT, Bundle.EMPTY))
+				add(SessionCommand(COMMAND_SKIP_BACK, Bundle.EMPTY))
+				add(SessionCommand(COMMAND_SKIP_FORWARD, Bundle.EMPTY))
 			}
 			.build()
 
@@ -119,6 +125,9 @@ internal class MediaSessionCallback(
 					else -> Player.REPEAT_MODE_OFF
 				}
 			}
+
+			COMMAND_SKIP_BACK -> onSkipBack()
+			COMMAND_SKIP_FORWARD -> onSkipForward()
 		}
 
 		return Futures.immediateFuture(

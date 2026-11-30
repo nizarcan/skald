@@ -31,6 +31,7 @@ fun AlbumEntity.toDomainModel(songs: List<DomainSong> = emptyList()) = DomainAlb
 	genres = this.genres,
 	version = this.version,
 	songs = songs,
+	chapters = this.chapters.orEmpty(),
 	isExternal = this.isExternal
 )
 
@@ -61,6 +62,7 @@ fun DomainAlbum.toEntity(
 	playCount = this.playCount,
 	genres = this.genres,
 	version = this.version,
+	chapters = this.chapters.takeIf { it.isNotEmpty() },
 	isExternal = this.isExternal,
 	displayArtist = this.displayArtist
 )

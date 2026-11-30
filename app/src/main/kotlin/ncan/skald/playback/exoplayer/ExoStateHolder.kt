@@ -73,6 +73,8 @@ import ncan.skald.domain.manager.session.SyncManager
 import ncan.skald.domain.manager.session.connectivity.ConnectivityManager
 import ncan.skald.domain.manager.session.connectivity.ReachabilityFlow
 import ncan.skald.domain.repository.PlayerStateRepository
+import ncan.skald.playback.exoplayer.impl.AudiobookChapterControls
+import ncan.skald.playback.exoplayer.impl.AudiobookForwardingPlayer
 import ncan.skald.playback.exoplayer.impl.BetterShuffleOrder
 import ncan.skald.playback.exoplayer.impl.cache.SkaldDataSource
 import ncan.skald.playback.exoplayer.impl.library.AndroidAutoLibrary
@@ -85,7 +87,8 @@ import ncan.skald.playback.exoplayer.impl.playback.ExoAudioGainProcessor
 import ncan.skald.playback.exoplayer.impl.playback.ExoEqualizerManager
 import ncan.skald.playback.exoplayer.impl.source.TranscodeMediaSourceFactory
 import ncan.skald.BuildConfig
-import ncan.skald.database.dao.AlbumDao
+import ncan.skald.domain.model.DomainChapter
+import ncan.skald.domain.repository.AudiobookChapterRepository
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 
@@ -102,7 +105,7 @@ class ExoStateHolder(
 	private val sessionManager: SessionManager,
 	private val connectivityManager: ConnectivityManager,
 	private val downloadManager: DownloadManager,
-	private val albumDao: AlbumDao,
+	private val audiobookChapterRepository: AudiobookChapterRepository,
 	private val progressRepository: ProgressRepository
 ) {
 	private val mutex = Mutex()
@@ -111,7 +114,15 @@ class ExoStateHolder(
 	private var exoEqualizerManager: ExoEqualizerManager? = null
 	private var scrobbleListener: ScrobbleExoListener? = null
 	private var progressListener: AudiobookProgressExoListener? = null
+	private var chapterControls: AudiobookChapterControls? = null
 	private var discordIntegration: ExoDiscordIntegration? = null
+
+	private data class OriginalMediaMetadata(
+		val title: CharSequence?,
+		val subtitle: CharSequence?
+	)
+
+	private val originalMediaMetadata = mutableMapOf<String, OriginalMediaMetadata>()
 
 	private var isInitialized = false
 
@@ -258,6 +269,35 @@ class ExoStateHolder(
 	}
 
 	private fun makeButtons(player: Player) = buildList {
+		// books replace shuffle/repeat with book level skip buttons; the standard previous/next
+		// slots stay untouched (they are chapter aware through the forwarding player)
+		if (sessionManager.progress != null) {
+			add(
+				CommandButton.Builder(CommandButton.ICON_SKIP_BACK)
+					.setDisplayName(
+						context.getString(R.string.action_skip_back, preferenceManager.skipBackSeconds)
+					)
+					.setSlots(CommandButton.SLOT_BACK_SECONDARY)
+					.setSessionCommand(SessionCommand(COMMAND_SKIP_BACK, Bundle.EMPTY))
+					.build()
+			)
+
+			add(
+				CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD)
+					.setDisplayName(
+						context.getString(
+							R.string.action_skip_forward,
+							preferenceManager.skipForwardSeconds
+						)
+					)
+					.setSlots(CommandButton.SLOT_FORWARD_SECONDARY)
+					.setSessionCommand(SessionCommand(COMMAND_SKIP_FORWARD, Bundle.EMPTY))
+					.build()
+			)
+
+			return@buildList
+		}
+
 		add(
 			CommandButton.Builder(
 				if (player.shuffleModeEnabled) {
@@ -371,6 +411,59 @@ class ExoStateHolder(
 		return player
 	}
 
+	/**
+	 * Shows the current chapter in the media notification / Android Auto by replacing the media
+	 * item title (the card reads the session metadata, not the notification text). Only metadata
+	 * changes, so the player updates the media source in place without touching playback.
+	 *
+	 * The original title/subtitle of the item are remembered the first time a chapter is shown, so
+	 * later chapter changes keep using the book title as the subtitle and leaving the book restores
+	 * the untouched metadata.
+	 */
+	private fun updateChapterMetadata(chapter: DomainChapter?) {
+		val index = player.currentMediaItemIndex
+		if (index == C.INDEX_UNSET) return
+
+		val mediaItem = player.currentMediaItem ?: return
+		val metadata = mediaItem.mediaMetadata
+		val mediaId = mediaItem.mediaId
+
+		val original = if (chapter != null) {
+			originalMediaMetadata.getOrPut(mediaId) {
+				OriginalMediaMetadata(metadata.title, metadata.subtitle)
+			}
+		} else {
+			originalMediaMetadata.remove(mediaId)
+				?: OriginalMediaMetadata(metadata.title, metadata.subtitle)
+		}
+
+		val bookTitle = metadata.albumTitle
+		val title = chapter?.title ?: original.title ?: return
+		val subtitle = if (chapter != null) {
+			bookTitle ?: original.subtitle
+		} else {
+			original.subtitle
+		}
+
+		if (metadata.title?.toString() == title.toString() &&
+			metadata.subtitle?.toString() == subtitle?.toString()
+		) {
+			return
+		}
+
+		player.replaceMediaItem(
+			index,
+			mediaItem.buildUpon()
+				.setMediaMetadata(
+					metadata.buildUpon()
+						.setTitle(title)
+						.setSubtitle(subtitle)
+						.build()
+				)
+				.build()
+		)
+	}
+
 	private fun attachPlayerListeners(player: ExoPlayer) {
 		scrobbleListener = ScrobbleExoListener(
 			player,
@@ -380,14 +473,21 @@ class ExoStateHolder(
 			preferenceManager
 		)
 
+		chapterControls = AudiobookChapterControls(
+			player = player,
+			chapterRepository = audiobookChapterRepository,
+			isBookProvider = { sessionManager.progress != null }
+		)
+
 		progressListener = AudiobookProgressExoListener(
 			player = player,
-			albumDao = albumDao,
+			chapterRepository = audiobookChapterRepository,
 			progressRepository = progressRepository,
 			sessionManager = sessionManager,
 			syncManager = syncManager,
 			reachability = reachability,
-			deviceInfo = buildListeningDeviceInfo()
+			deviceInfo = buildListeningDeviceInfo(),
+			onChapterChanged = ::updateChapterMetadata
 		)
 
 		exoEqualizerManager = ExoEqualizerManager(equalizerManager, context).apply {
@@ -429,21 +529,35 @@ class ExoStateHolder(
 				PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 			)
 
-			this.player.let {
+			this.player.let { exoPlayer ->
 				val callback = MediaSessionCallback(
 					stateRepository,
-					instance = it,
-					library = androidAutoLibrary
+					instance = exoPlayer,
+					library = androidAutoLibrary,
+					onSkipBack = {
+						chapterControls?.skipBackward(preferenceManager.skipBackSeconds.seconds)
+					},
+					onSkipForward = {
+						chapterControls?.skipForward(preferenceManager.skipForwardSeconds.seconds)
+					}
 				)
 				mediaSessionCallback = callback
+
+				val sessionPlayer = AudiobookForwardingPlayer(
+					delegate = exoPlayer,
+					controls = requireNotNull(chapterControls) {
+						"chapter controls must exist before the media session"
+					}
+				)
+
 				mediaSession = MediaLibraryService.MediaLibrarySession.Builder(
 					context,
-					it,
+					sessionPlayer,
 					callback
 				)
 					.setPeriodicPositionUpdateEnabled(false) // fix android auto queue randomly jumping to the top
 					.setSessionActivity(sessionPendingIntent)
-					.setCustomLayout(makeButtons(it))
+					.setCustomLayout(makeButtons(exoPlayer))
 					.build()
 			}
 
@@ -480,6 +594,9 @@ class ExoStateHolder(
 		scrobbleListener = null
 		progressListener?.release()
 		progressListener = null
+		chapterControls?.release()
+		chapterControls = null
+		originalMediaMetadata.clear()
 		discordIntegration?.release()
 		discordIntegration = null
 
@@ -520,6 +637,8 @@ class ExoStateHolder(
 	companion object {
 		const val COMMAND_SHUFFLE = "COMMAND_SHUFFLE"
 		const val COMMAND_REPEAT = "COMMAND_REPEAT"
+		const val COMMAND_SKIP_BACK = "COMMAND_SKIP_BACK"
+		const val COMMAND_SKIP_FORWARD = "COMMAND_SKIP_FORWARD"
 
 
 		fun newSessionToken(context: Context): SessionToken {

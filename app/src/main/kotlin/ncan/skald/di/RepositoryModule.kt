@@ -10,6 +10,7 @@ import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 import ncan.skald.domain.repository.AlbumRepository
 import ncan.skald.domain.repository.ArtistRepository
+import ncan.skald.domain.repository.AudiobookChapterRepository
 import ncan.skald.domain.repository.CollectionRepository
 import ncan.skald.domain.repository.DbRepository
 import ncan.skald.domain.repository.GenreRepository
@@ -25,6 +26,7 @@ import ncan.skald.domain.repository.SongRepository
 val repositoryModule = module {
 	singleOf(::AlbumRepository)
 	singleOf(::ArtistRepository)
+	singleOf(::AudiobookChapterRepository)
 	singleOf(::CollectionRepository)
 	singleOf(::DbRepository)
 	singleOf(::GenreRepository)

@@ -53,6 +53,8 @@ public class PreferenceManager(
 	var animationStyle by preference(AnimationStyle.Expressive)
 	var nowPlayingBackgroundStyle by preference(NowPlayingBackgroundStyle.Dynamic)
 	var swipeToSkip by preference(true)
+	var skipBackSeconds by preference(15)
+	var skipForwardSeconds by preference(30)
 	var miniPlayerSwipeToDismiss by preference(true)
 	var hideIfIdle by preference(true)
 	var enablePredictiveBackAnimations by preference(true)

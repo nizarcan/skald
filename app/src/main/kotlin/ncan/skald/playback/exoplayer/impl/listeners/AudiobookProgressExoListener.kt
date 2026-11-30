@@ -17,16 +17,17 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import ncan.skald.database.dao.AlbumDao
-import ncan.skald.database.entity.SongEntity
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.manager.session.SyncManager
 import ncan.skald.domain.manager.session.connectivity.ReachabilityFlow
 import ncan.skald.domain.model.DomainBookProgress
+import ncan.skald.domain.model.DomainChapter
 import ncan.skald.domain.model.ListeningDeviceInfo
 import ncan.skald.domain.playback.BookTransitionReason
+import ncan.skald.domain.playback.chapterIndexAt
 import ncan.skald.domain.playback.decideBookTransition
 import ncan.skald.domain.playback.mapTrackPositionToBook
+import ncan.skald.domain.repository.AudiobookChapterRepository
 import ncan.skald.domain.repository.ProgressRepository
 import ncan.skald.util.Logger
 import ncan.skald.playback.exoplayer.ALBUM_ID_EXTRA
@@ -48,12 +49,13 @@ import kotlin.time.Duration.Companion.seconds
  */
 class AudiobookProgressExoListener(
 	private val player: Player,
-	private val albumDao: AlbumDao,
+	private val chapterRepository: AudiobookChapterRepository,
 	private val progressRepository: ProgressRepository,
 	private val sessionManager: SessionManager,
 	private val syncManager: SyncManager,
 	private val reachability: ReachabilityFlow,
-	private val deviceInfo: ListeningDeviceInfo
+	private val deviceInfo: ListeningDeviceInfo,
+	private val onChapterChanged: (DomainChapter?) -> Unit = {}
 ) : Player.Listener {
 	private enum class Kind { SYNC, CLOSE, FINISH }
 
@@ -94,6 +96,11 @@ class AudiobookProgressExoListener(
 
 	@Volatile
 	private var tracks: List<TrackRef> = emptyList()
+
+	@Volatile
+	private var chapters: List<DomainChapter> = emptyList()
+
+	private var lastNotifiedChapterIndex = -2
 
 	@Volatile
 	private var snapshot = PositionSnapshot()
@@ -143,6 +150,27 @@ class AudiobookProgressExoListener(
 		snapshot = PositionSnapshot(trackIndex = index, positionInTrack = position)
 	}
 
+	private fun notifyChapterIfChanged() {
+		if (chapters.isEmpty()) return
+
+		val items = tracks
+		if (items.isEmpty()) return
+
+		val trackIndex = currentTrackIndex()
+		if (trackIndex < 0) return
+
+		val position = mapTrackPositionToBook(
+			trackDurations = items.map { it.duration },
+			trackIndex = trackIndex,
+			offsetInTrack = player.currentPosition.coerceAtLeast(0L).milliseconds
+		)
+		val chapterIndex = chapterIndexAt(chapters, position)
+		if (chapterIndex == lastNotifiedChapterIndex) return
+
+		lastNotifiedChapterIndex = chapterIndex
+		onChapterChanged(chapters.getOrNull(chapterIndex))
+	}
+
 	private fun beginBook(albumId: String) {
 		bookAlbumId = albumId
 		tracks = emptyList()
@@ -150,20 +178,23 @@ class AudiobookProgressExoListener(
 		timeListenedMs = 0L
 		snapshot = PositionSnapshot()
 
+		chapters = emptyList()
+		lastNotifiedChapterIndex = -2
+
 		trackLoadJob?.cancel()
 		trackLoadJob = networkScope.launch {
-			val albumTracks = runCatching {
-				albumDao.getAlbumById(albumId)?.songs
-					?.sortedWith(
-						compareBy<SongEntity> { it.discNumber }.thenBy { it.trackNumber }
-					)
-					?.map { TrackRef(songId = it.songId, duration = it.duration) }
-					.orEmpty()
-			}.getOrDefault(emptyList())
+			val book = runCatching { chapterRepository.book(albumId) }.getOrNull()
 
 			if (bookAlbumId == albumId) {
-				tracks = albumTracks
-				mainScope.launch { captureSnapshot() }
+				tracks = book?.tracks.orEmpty().map {
+					TrackRef(songId = it.songId, duration = it.duration)
+				}
+				chapters = book?.chapters.orEmpty()
+
+				mainScope.launch {
+					captureSnapshot()
+					notifyChapterIfChanged()
+				}
 			}
 		}
 	}
@@ -186,6 +217,17 @@ class AudiobookProgressExoListener(
 					if (bookAlbumId == albumId) {
 						sessionId = session.id
 						Logger.i(TAG, "Started listening session ${session.id} for $albumId")
+
+						// the playback was already paused while the session was being created (slow
+						// /play): send one sync so the session is not left empty on the server
+						if (!playing) {
+							mainScope.launch {
+								if (bookAlbumId == albumId && sessionId == session.id) {
+									captureSnapshot()
+									emit(Kind.SYNC)
+								}
+							}
+						}
 					}
 				}
 				.onFailure { error ->
@@ -224,8 +266,11 @@ class AudiobookProgressExoListener(
 		bookAlbumId = null
 		sessionId = null
 		tracks = emptyList()
+		chapters = emptyList()
+		lastNotifiedChapterIndex = -2
 		timeListenedMs = 0L
 		snapshot = PositionSnapshot()
+		onChapterChanged(null)
 	}
 
 	private fun emit(kind: Kind, refreshMapping: Boolean = false) {
@@ -414,6 +459,7 @@ class AudiobookProgressExoListener(
 
 				if (player.isPlaying) {
 					captureSnapshot()
+					notifyChapterIfChanged()
 					timeListenedMs += elapsed
 
 					if (now - lastSyncMs >= SYNC_INTERVAL_MS) {
@@ -535,6 +581,7 @@ class AudiobookProgressExoListener(
 		}
 
 		captureSnapshot()
+		notifyChapterIfChanged()
 
 		if (reason == Player.DISCONTINUITY_REASON_SEEK && bookAlbumId != null) {
 			emit(Kind.SYNC)

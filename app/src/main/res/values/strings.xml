@@ -326,6 +326,9 @@
 	<string name="action_pause">Pause</string>
 	<string name="action_new">New</string>
 	<string name="action_shuffle">Shuffle</string>
+	<string name="action_skip_back">Skip back %1$d seconds</string>
+	<string name="action_skip_forward">Skip forward %1$d seconds</string>
+	<string name="action_chapters">Chapters</string>
 	<string name="action_delete">Delete</string>
 	<string name="action_edit">Edit</string>
 	<string name="action_cancel">Cancel</string>
@@ -344,6 +347,8 @@
 	<string name="action_delete_download">Delete download</string>
 	<string name="action_cancel_download">Cancel download</string>
 	<string name="action_sleep_timer">Sleep timer</string>
+	<string name="action_sleep_timer_chapter">End of chapter</string>
+	<string name="action_sleep_timer_chapter_enabled">Sleep timer: end of chapter</string>
 	<string name="action_sleep_timer_enabled">Sleep timer - %1$s left </string>
 	<string name="action_sleep_timer_songs_enabled">Sleep timer - %1$d songs left</string>
 	<string name="action_sleep_timer_queue_enabled">Sleep timer - end of queue</string>
@@ -628,4 +633,13 @@
 		<item quantity="other">%1$d lines selected</item>
 	</plurals>
 
+	<string name="title_chapters">Chapters</string>
+	<string name="info_chapter_of">Chapter %1$d of %2$d</string>
+	<string name="info_chapter_number">%1$d</string>
+	<string name="action_previous_chapter">Previous chapter</string>
+	<string name="action_next_chapter">Next chapter</string>
+	<string name="option_skip_back">Skip back</string>
+	<string name="option_skip_forward">Skip forward</string>
+	<string name="subtitle_skip_amount">Amount to skip in audiobooks</string>
+	<string name="label_seconds">%1$d seconds</string>
 </resources>

@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.koinInject
 import ncan.skald.R
 import ncan.skald.playback.PlayerRepository
+import ncan.skald.preferences.PreferenceManager
 import ncan.skald.icons.Icons
 import ncan.skald.icons.filled.RepeatOn
 import ncan.skald.icons.filled.RepeatOneOn
@@ -64,7 +66,11 @@ import ncan.skald.ui.util.playPauseIconPainter
 @Composable
 fun NowPlayingButtonsRow() {
 	val player = koinInject<PlayerRepository>()
+	val preferenceManager = koinInject<PreferenceManager>()
 	val playerState by player.uiState.collectAsStateWithLifecycle()
+	val audiobookState by player.audiobookState.collectAsStateWithLifecycle()
+	val isBook = audiobookState.isBook
+	val hasChapters = audiobookState.hasChapters
 	val interactionSource = remember { MutableInteractionSource() }
 	val isPressed by interactionSource.collectIsPressedAsState()
 	val scale = remember { Animatable(1f) }
@@ -108,6 +114,20 @@ fun NowPlayingButtonsRow() {
 		horizontalArrangement = Arrangement.spacedBy(16.dp),
 		verticalAlignment = Alignment.CenterVertically
 	) {
+		if (isBook) {
+			SkipButton(
+				modifier = Modifier.weight(1f),
+				label = "-${preferenceManager.skipBackSeconds}s",
+				contentDescription = stringResource(
+					R.string.action_skip_back,
+					preferenceManager.skipBackSeconds
+				),
+				enabled = enabled,
+				onClick = { player.skipBackward() }
+			)
+		}
+
+		if (!isBook) {
 		IconButton(
 			modifier = Modifier
 				.weight(1f)
@@ -133,6 +153,8 @@ fun NowPlayingButtonsRow() {
 				)
 			}
 		}
+		}
+
 		IconButton(
 			modifier = Modifier.weight(1f).aspectRatio(1f),
 			onClick = {
@@ -142,7 +164,9 @@ fun NowPlayingButtonsRow() {
 		) {
 			Icon(
 				imageVector = Icons.Filled.SkipPrevious,
-				contentDescription = stringResource(R.string.action_previous_song),
+				contentDescription = stringResource(
+					if (hasChapters) R.string.action_previous_chapter else R.string.action_previous_song
+				),
 				modifier = Modifier.size(32.dp)
 			)
 		}
@@ -192,36 +216,75 @@ fun NowPlayingButtonsRow() {
 		) {
 			Icon(
 				imageVector = Icons.Filled.SkipNext,
-				contentDescription = stringResource(R.string.action_next_song),
+				contentDescription = stringResource(
+					if (hasChapters) R.string.action_next_chapter else R.string.action_next_song
+				),
 				modifier = Modifier.size(32.dp)
 			)
 		}
-		IconButton(
-			modifier = Modifier
-				.weight(1f)
-				.aspectRatio(1f)
-				.semantics {
-					stateDescription = repeatStateDescription
-				},
-			onClick = {
-				player.toggleRepeat()
-			},
-			enabled = enabled,
-		) {
-			AnimatedContent(
-				targetState = playerState.repeatMode,
-				transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) }
-			) { mode ->
-				Icon(
-					imageVector = when (mode) {
-						1 -> Icons.Filled.RepeatOneOn
-						2 -> Icons.Filled.RepeatOn
-						else -> Icons.Outlined.Repeat
+
+		if (!isBook) {
+			IconButton(
+				modifier = Modifier
+					.weight(1f)
+					.aspectRatio(1f)
+					.semantics {
+						stateDescription = repeatStateDescription
 					},
-					contentDescription = null,
-					modifier = Modifier.size(24.dp)
-				)
+				onClick = {
+					player.toggleRepeat()
+				},
+				enabled = enabled,
+			) {
+				AnimatedContent(
+					targetState = playerState.repeatMode,
+					transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) }
+				) { mode ->
+					Icon(
+						imageVector = when (mode) {
+							1 -> Icons.Filled.RepeatOneOn
+							2 -> Icons.Filled.RepeatOn
+							else -> Icons.Outlined.Repeat
+						},
+						contentDescription = null,
+						modifier = Modifier.size(24.dp)
+					)
+				}
 			}
 		}
+
+		if (isBook) {
+			SkipButton(
+				modifier = Modifier.weight(1f),
+				label = "+${preferenceManager.skipForwardSeconds}s",
+				contentDescription = stringResource(
+					R.string.action_skip_forward,
+					preferenceManager.skipForwardSeconds
+				),
+				enabled = enabled,
+				onClick = { player.skipForward() }
+			)
+		}
+	}
+}
+
+@Composable
+private fun SkipButton(
+	modifier: Modifier = Modifier,
+	label: String,
+	contentDescription: String,
+	enabled: Boolean,
+	onClick: () -> Unit
+) {
+	IconButton(
+		modifier = modifier.aspectRatio(1f),
+		onClick = onClick,
+		enabled = enabled
+	) {
+		Text(
+			text = label,
+			style = MaterialTheme.typography.labelLarge,
+			modifier = Modifier.semantics { stateDescription = contentDescription }
+		)
 	}
 }

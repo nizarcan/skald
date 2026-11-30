@@ -41,6 +41,7 @@ fun NowPlayingControlsRow(
 				songRating = songRating,
 				onSetSongRating = onSetSongRating
 			)
+			NowPlayingChapterRow()
 			NowPlayingProgressBar()
 			NowPlayingDurationsRow()
 			if (preferenceManager.nowPlayingSongInfo) {

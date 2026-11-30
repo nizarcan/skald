@@ -51,6 +51,8 @@ import ncan.skald.ui.screen.settings.dialog.CoverArtProvidersSheet
 import ncan.skald.ui.util.label
 import kotlin.math.roundToInt
 
+private val skipSeconds = listOf(10, 15, 30, 60)
+
 @Composable
 fun SettingsPlaybackScreen() {
 	val backStack = LocalNavStack.current
@@ -86,7 +88,7 @@ fun SettingsPlaybackScreen() {
 						onClick = dropUnlessResumed { backStack.add(Screen.Settings.StreamingQuality) },
 						content = { Text(stringResource(R.string.title_streaming_quality)) },
 						supportingContent = { Text(stringResource(R.string.subtitle_streaming_quality)) },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 4)
+						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 6)
 					)
 					SettingsChoiceItem(
 						choices = ExplicitContentPlayback.entries.toImmutableList(),
@@ -94,7 +96,7 @@ fun SettingsPlaybackScreen() {
 						onChoiceSelected = { preferenceManager.explicitContentPlayback = it },
 						content = { Text(stringResource(R.string.option_explicit_playback)) },
 						label = { it.label() },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 4)
+						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 6)
 					)
 					SettingsNavItem(
 						onClick = dropUnlessResumed { backStack.add(Screen.Settings.Effects) },
@@ -102,7 +104,7 @@ fun SettingsPlaybackScreen() {
 						supportingContent = { Text(stringResource(R.string.subtitle_audio_effects)) },
 						shapes = SegmentedListItemDefaults.segmentedShapes(
 							index = 2,
-							count = 4
+							count = 6
 						)
 					)
 					SettingsToggleItem(
@@ -112,7 +114,29 @@ fun SettingsPlaybackScreen() {
 						supportingContent = { Text(stringResource(R.string.subtitle_auto_fill_queue)) },
 						shapes = SegmentedListItemDefaults.segmentedShapes(
 							index = 3,
-							count = 4
+							count = 6
+						)
+					)
+					SettingsChoiceItem(
+						choices = skipSeconds.toImmutableList(),
+						selectedChoice = preferenceManager.skipBackSeconds,
+						onChoiceSelected = { preferenceManager.skipBackSeconds = it },
+						content = { Text(stringResource(R.string.option_skip_back)) },
+						label = { stringResource(R.string.label_seconds, it) },
+						shapes = SegmentedListItemDefaults.segmentedShapes(
+							index = 4,
+							count = 6
+						)
+					)
+					SettingsChoiceItem(
+						choices = skipSeconds.toImmutableList(),
+						selectedChoice = preferenceManager.skipForwardSeconds,
+						onChoiceSelected = { preferenceManager.skipForwardSeconds = it },
+						content = { Text(stringResource(R.string.option_skip_forward)) },
+						label = { stringResource(R.string.label_seconds, it) },
+						shapes = SegmentedListItemDefaults.segmentedShapes(
+							index = 5,
+							count = 6
 						)
 					)
 				}
