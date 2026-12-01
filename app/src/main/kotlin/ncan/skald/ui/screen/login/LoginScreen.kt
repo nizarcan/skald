@@ -15,7 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import ncan.skald.di.LocalNavStack
+import ncan.skald.domain.manager.session.LoginManager
 import ncan.skald.ui.screen.login.component.HorizontalPagerAnimationSpec
 import ncan.skald.ui.screen.login.component.NavigableHorizontalPager
 import ncan.skald.ui.screen.login.page.LoginPage
@@ -29,6 +32,8 @@ private enum class Page {
 @Composable
 fun LoginScreen() {
 	val viewModel = koinViewModel<LoginViewModel>()
+	val loginManager = koinInject<LoginManager>()
+	val backStack = LocalNavStack.current
 	val authMethod by viewModel.authMethod.collectAsStateWithLifecycle()
 
 	val pagerState = rememberPagerState(
@@ -56,6 +61,14 @@ fun LoginScreen() {
 							animationSpec = HorizontalPagerAnimationSpec
 						)
 					}
+				},
+				onCancel = if (loginManager.isAddingAccount) {
+					{
+						loginManager.cancelAddAccount()
+						backStack.removeLastOrNull()
+					}
+				} else {
+					null
 				}
 			)
 

@@ -763,6 +763,15 @@ class PlayerRepository(
 		controller?.pause()
 	}
 
+	/**
+	 * Pauses and writes the current queue, index and position synchronously before the process
+	 * restarts for an account switch, so the account keeps its own saved queue.
+	 */
+	suspend fun prepareForAccountSwitch() = withContext(Dispatchers.Main.immediate) {
+		controller?.pause()
+		stateRepository.setState(_uiState.value.copy(isPaused = true, isLoading = false))
+	}
+
 	fun resume() = launch(Dispatchers.Main.immediate) {
 		val controller = controller ?: return@launch
 

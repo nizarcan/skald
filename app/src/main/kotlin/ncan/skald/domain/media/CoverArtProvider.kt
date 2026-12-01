@@ -19,12 +19,14 @@ import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.inject
+import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.domain.manager.session.SessionManager
 import java.io.File
 
 class CoverArtProvider : ContentProvider() {
 	private val imageLoader: ImageLoader by inject()
 	private val sessionManager: SessionManager by inject()
+	private val accountStore: AccountStore by inject()
 
 	override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
 		require(mode == "r") { "Cover art is read-only" }
@@ -47,7 +49,7 @@ class CoverArtProvider : ContentProvider() {
 		val context = requireNotNull(context)
 		val request = ImageRequest.Builder(context)
 			.data(sessionManager.getCoverArtUrl(coverId))
-			.diskCacheKey(coverId)
+			.diskCacheKey(accountStore.coverCacheKey(coverId))
 			.size(size)
 			.allowHardware(false)
 			.build()

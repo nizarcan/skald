@@ -17,6 +17,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CompletableDeferred
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.manager.session.SyncManager
 import ncan.skald.domain.manager.session.connectivity.ReachabilityFlow
@@ -67,7 +70,8 @@ class AudiobookProgressExoListener(
 		val timeListened: Duration,
 		val sessionId: String?,
 		val refreshMapping: Boolean = false,
-		val sampledAtMs: Long = Clock.System.now().toEpochMilliseconds()
+		val sampledAtMs: Long = Clock.System.now().toEpochMilliseconds(),
+		val ack: CompletableDeferred<Unit>? = null
 	)
 
 	/**
@@ -273,15 +277,28 @@ class AudiobookProgressExoListener(
 		onChapterChanged(null)
 	}
 
-	private fun emit(kind: Kind, refreshMapping: Boolean = false) {
-		val albumId = bookAlbumId ?: return
+	private fun emit(
+		kind: Kind,
+		refreshMapping: Boolean = false,
+		ack: CompletableDeferred<Unit>? = null
+	) {
+		val albumId = bookAlbumId ?: run {
+			ack?.complete(Unit)
+			return
+		}
 
 		// nothing has been played yet (e.g. a restored but paused queue): never create progress or
 		// listening sessions out of thin air, only close an already started session
-		if (timeListenedMs <= 0L && kind != Kind.FINISH && sessionId == null) return
+		if (timeListenedMs <= 0L && kind != Kind.FINISH && sessionId == null) {
+			ack?.complete(Unit)
+			return
+		}
 
 		val items = tracks
-		if (items.isEmpty()) return
+		if (items.isEmpty()) {
+			ack?.complete(Unit)
+			return
+		}
 
 		val durations = items.map { it.duration }
 		val total = durations.fold(Duration.ZERO) { acc, track -> acc + track }
@@ -291,7 +308,10 @@ class AudiobookProgressExoListener(
 		} else {
 			currentTrackIndex()
 		}
-		if (trackIndex !in durations.indices) return
+		if (trackIndex !in durations.indices) {
+			ack?.complete(Unit)
+			return
+		}
 
 		val effectivePosition = if (kind == Kind.FINISH) {
 			total
@@ -306,7 +326,7 @@ class AudiobookProgressExoListener(
 
 		timeListenedMs = 0L
 
-		samples.trySend(
+		val sent = samples.trySend(
 			Sample(
 				kind = kind,
 				albumId = albumId,
@@ -314,9 +334,11 @@ class AudiobookProgressExoListener(
 				duration = total,
 				timeListened = listened,
 				sessionId = sessionId,
-				refreshMapping = refreshMapping
+				refreshMapping = refreshMapping,
+				ack = ack
 			)
 		)
+		if (!sent.isSuccess) ack?.complete(Unit)
 
 		progressRepository.remember(
 			DomainBookProgress(
@@ -335,6 +357,14 @@ class AudiobookProgressExoListener(
 	}
 
 	private suspend fun process(sample: Sample) {
+		try {
+			processInternal(sample)
+		} finally {
+			sample.ack?.complete(Unit)
+		}
+	}
+
+	private suspend fun processInternal(sample: Sample) {
 		val server = sessionManager.progress ?: return
 		val online = reachability.isReachable.value
 
@@ -586,6 +616,22 @@ class AudiobookProgressExoListener(
 		if (reason == Player.DISCONTINUITY_REASON_SEEK && bookAlbumId != null) {
 			emit(Kind.SYNC)
 		}
+	}
+
+	/**
+	 * Closes the current listening session before the process restarts for an account switch, so
+	 * Audiobookshelf records the listened time and does not keep an abandoned session open.
+	 */
+	suspend fun flushForSwitch() {
+		if (released) return
+
+		val ack = CompletableDeferred<Unit>()
+		withContext(Dispatchers.Main.immediate) {
+			stopTicker()
+			captureSnapshot()
+			emit(Kind.CLOSE, ack = ack)
+		}
+		withTimeoutOrNull(4_000) { ack.await() }
 	}
 
 	fun release() {

@@ -586,6 +586,10 @@ class ExoStateHolder(
 		isInitialized = !isInitialized
 	}
 
+	suspend fun flushAudiobookProgress() {
+		progressListener?.flushForSwitch()
+	}
+
 	fun destroySession() {
 		if (!isInitialized) return
 

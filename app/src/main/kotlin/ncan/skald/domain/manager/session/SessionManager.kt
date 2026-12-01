@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import ncan.skald.domain.accounts.AccountStore
+import ncan.skald.domain.accounts.defaultAccountLabel
 import ncan.skald.domain.model.DomainUser
 import ncan.skald.domain.server.AuthMethod
 import ncan.skald.domain.server.ChatServer
@@ -47,9 +49,15 @@ sealed interface SessionState {
 	) : SessionState
 }
 
+data class LoginResult(
+	val user: DomainUser,
+	val serverInfo: ServerInfo?
+)
+
 class SessionManager(
 	private val settings: Settings,
 	private val preferenceManager: PreferenceManager,
+	private val accountStore: AccountStore,
 	private val serverFactory: MusicServerFactory
 ) {
 	val ttlLruCache = TTLLruCache<String, String>(
@@ -59,106 +67,112 @@ class SessionManager(
 
 	private companion object {
 		const val TAG = "SessionManager"
+
+		val LegacyCredentialKeys = listOf(
+			"instanceUrl",
+			"username",
+			"authMethod",
+			"password",
+			"apiKey",
+			"jellyfinToken",
+			"jellyfinUserId",
+			"absAccessToken",
+			"absRefreshToken",
+			"absUserId"
+		)
 	}
 
-	private val hasStoredCredentials: Boolean
-		get() = instanceUrl.isNotBlank() && when (authMethod) {
-			AuthMethod.Token -> username.isNotBlank() && password.isNotBlank()
-			AuthMethod.ApiKey -> apiKey.isNotBlank()
-			AuthMethod.Jellyfin -> jellyfinToken.isNotBlank() && jellyfinUserId.isNotBlank()
-			AuthMethod.Audiobookshelf ->
-				absAccessToken.isNotBlank() && absRefreshToken.isNotBlank()
+	/** The account this process was started for. Switching accounts restarts the process. */
+	private val accountId: String? = accountStore.activeAccountId
+
+	private fun key(name: String, accountId: String? = this.accountId): String =
+		accountStore.credentialKey(accountId, name)
+
+	private fun readString(name: String, accountId: String? = this.accountId): String =
+		settings.getString(key(name, accountId), "")
+
+	private fun writeString(name: String, value: String, accountId: String? = this.accountId) {
+		settings[key(name, accountId)] = value
+	}
+
+	private fun readSecret(name: String, accountId: String? = this.accountId): String =
+		settings.getEncryptedString(key(name, accountId), "")
+
+	private fun writeSecret(name: String, value: String?, accountId: String? = this.accountId) {
+		settings.insertEncryptedString(key(name, accountId), value)
+	}
+
+	private fun hasStoredCredentials(accountId: String?): Boolean {
+		val instanceUrl = readString("instanceUrl", accountId)
+		return instanceUrl.isNotBlank() && when (authMethodFor(accountId)) {
+			AuthMethod.Token -> readString("username", accountId).isNotBlank() &&
+				readSecret("password", accountId).isNotBlank()
+
+			AuthMethod.ApiKey -> readSecret("apiKey", accountId).isNotBlank()
+			AuthMethod.Jellyfin -> readSecret("jellyfinToken", accountId).isNotBlank() &&
+				readString("jellyfinUserId", accountId).isNotBlank()
+
+			AuthMethod.Audiobookshelf -> readSecret("absAccessToken", accountId).isNotBlank() &&
+				readSecret("absRefreshToken", accountId).isNotBlank()
 		}
+	}
 
 	private val _state = MutableStateFlow(
-		if (hasStoredCredentials) SessionState.Restoring else SessionState.Unauthenticated
+		if (hasStoredCredentials(accountId)) SessionState.Restoring else SessionState.Unauthenticated
 	)
 	val sessionState: StateFlow<SessionState> = _state.asStateFlow()
 
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-	var username: String
-		get() = settings.getString("username", "")
-		private set(value) {
-			settings["username"] = value
-		}
+	val username: String
+		get() = readString("username")
 
-	var password: String
-		get() = settings.getEncryptedString("password", "")
-		private set(value) {
-			settings.insertEncryptedString("password", value)
-		}
+	val instanceUrl: String
+		get() = readString("instanceUrl")
 
-	var instanceUrl: String
-		get() = settings.getString("instanceUrl", "")
-		private set(value) {
-			settings["instanceUrl"] = value
-		}
+	val authMethod: AuthMethod
+		get() = authMethodFor(accountId)
 
-	var authMethod: AuthMethod
-		get() = runCatching {
-			AuthMethod.valueOf(settings.getString("authMethod", AuthMethod.Token.name))
-		}.getOrDefault(AuthMethod.Token)
-		private set(value) {
-			settings["authMethod"] = value.name
-		}
-
-	var apiKey: String
-		get() = settings.getEncryptedString("apiKey", "")
-		private set(value) {
-			settings.insertEncryptedString("apiKey", value)
-		}
-
-	var jellyfinToken: String
-		get() = settings.getEncryptedString("jellyfinToken", "")
-		private set(value) {
-			settings.insertEncryptedString("jellyfinToken", value)
-		}
-
-	var jellyfinUserId: String
-		get() = settings.getString("jellyfinUserId", "")
-		private set(value) {
-			settings["jellyfinUserId"] = value
-		}
-
-	var absAccessToken: String
-		get() = settings.getEncryptedString("absAccessToken", "")
-		private set(value) {
-			settings.insertEncryptedString("absAccessToken", value)
-		}
-
-	var absRefreshToken: String
-		get() = settings.getEncryptedString("absRefreshToken", "")
-		private set(value) {
-			settings.insertEncryptedString("absRefreshToken", value)
-		}
-
-	var absUserId: String
-		get() = settings.getString("absUserId", "")
-		private set(value) {
-			settings["absUserId"] = value
-		}
-
-	private fun storedCredentials(): ServerCredentials = when (authMethod) {
-		AuthMethod.Token -> ServerCredentials.Token(username = username, password = password)
-		AuthMethod.ApiKey -> ServerCredentials.ApiKey(apiKey = apiKey)
-		AuthMethod.Jellyfin -> ServerCredentials.Jellyfin(
-			username = username,
-			accessToken = jellyfinToken,
-			userId = jellyfinUserId
+	private fun authMethodFor(accountId: String?): AuthMethod = runCatching {
+		AuthMethod.valueOf(
+			settings.getString(key("authMethod", accountId), AuthMethod.Token.name)
 		)
+	}.getOrDefault(AuthMethod.Token)
+
+	val jellyfinUserId: String
+		get() = readString("jellyfinUserId")
+
+	val absUserId: String
+		get() = readString("absUserId")
+
+	private fun storedCredentials(accountId: String?): ServerCredentials = when (
+		authMethodFor(accountId)
+	) {
+		AuthMethod.Token -> ServerCredentials.Token(
+			username = readString("username", accountId),
+			password = readSecret("password", accountId)
+		)
+
+		AuthMethod.ApiKey -> ServerCredentials.ApiKey(apiKey = readSecret("apiKey", accountId))
+
+		AuthMethod.Jellyfin -> ServerCredentials.Jellyfin(
+			username = readString("username", accountId),
+			accessToken = readSecret("jellyfinToken", accountId),
+			userId = readString("jellyfinUserId", accountId)
+		)
+
 		AuthMethod.Audiobookshelf -> ServerCredentials.Audiobookshelf(
-			username = username,
-			accessToken = absAccessToken,
-			refreshToken = absRefreshToken,
-			userId = absUserId
+			username = readString("username", accountId),
+			accessToken = readSecret("absAccessToken", accountId),
+			refreshToken = readSecret("absRefreshToken", accountId),
+			userId = readString("absUserId", accountId)
 		)
 	}
 
 	var api: MusicServer = serverFactory.create(
 		baseUrl = instanceUrl,
-		credentials = storedCredentials()
-	).bindTokenRefreshPersistence()
+		credentials = storedCredentials(accountId)
+	).bindTokenRefreshPersistence(accountId)
 		private set
 
 	val chat: ChatServer?
@@ -180,11 +194,11 @@ class SessionManager(
 		get() = api as? AudiobookServer
 
 	init {
-		if (hasStoredCredentials) {
+		if (hasStoredCredentials(accountId)) {
 			scope.launch {
 				try {
 					// reuse the already constructed server so a single ABS client owns the token pair
-					login(instanceUrl, storedCredentials(), existingServer = api)
+					login(instanceUrl, storedCredentials(accountId), existingServer = api)
 				} catch (e: InvalidCredentialsException) {
 					Logger.e(TAG, "Credentials invalid, logging out", e)
 					logout()
@@ -203,42 +217,51 @@ class SessionManager(
 	suspend fun login(
 		instanceUrl: String,
 		username: String,
-		password: String
-	) = login(
+		password: String,
+		accountId: String? = this.accountId
+	): LoginResult = login(
 		instanceUrl = instanceUrl,
-		credentials = ServerCredentials.Token(username = username, password = password)
+		credentials = ServerCredentials.Token(username = username, password = password),
+		accountId = accountId
 	)
 
 	@Throws(InvalidCredentialsException::class)
 	suspend fun login(
 		instanceUrl: String,
-		apiKey: String
-	) = login(
+		apiKey: String,
+		accountId: String? = this.accountId
+	): LoginResult = login(
 		instanceUrl = instanceUrl,
-		credentials = ServerCredentials.ApiKey(apiKey = apiKey)
+		credentials = ServerCredentials.ApiKey(apiKey = apiKey),
+		accountId = accountId
 	)
 
 	suspend fun loginJellyfin(
 		instanceUrl: String,
-		credentials: ServerCredentials.Jellyfin
-	) = login(
+		credentials: ServerCredentials.Jellyfin,
+		accountId: String? = this.accountId
+	): LoginResult = login(
 		instanceUrl = instanceUrl,
-		credentials = credentials
+		credentials = credentials,
+		accountId = accountId
 	)
 
 	suspend fun loginAudiobookshelf(
 		instanceUrl: String,
-		credentials: ServerCredentials.Audiobookshelf
-	) = login(
+		credentials: ServerCredentials.Audiobookshelf,
+		accountId: String? = this.accountId
+	): LoginResult = login(
 		instanceUrl = instanceUrl,
-		credentials = credentials
+		credentials = credentials,
+		accountId = accountId
 	)
 
 	private suspend fun login(
 		instanceUrl: String,
 		credentials: ServerCredentials,
+		accountId: String? = this.accountId,
 		existingServer: MusicServer? = null
-	) {
+	): LoginResult {
 		val server = existingServer.reuseIfMatching(credentials)
 			?: serverFactory.create(
 				baseUrl = instanceUrl,
@@ -250,86 +273,110 @@ class SessionManager(
 
 		val user = server.currentUser()
 
-		this.instanceUrl = instanceUrl
+		writeString("instanceUrl", instanceUrl, accountId)
 		when (credentials) {
 			is ServerCredentials.Token -> {
-				authMethod = AuthMethod.Token
-				username = credentials.username
-				password = credentials.password
-				settings.remove("apiKey")
-				settings.remove("jellyfinToken")
-				settings.remove("jellyfinUserId")
-				settings.remove("absAccessToken")
-				settings.remove("absRefreshToken")
-				settings.remove("absUserId")
+				writeString("authMethod", AuthMethod.Token.name, accountId)
+				writeString("username", credentials.username, accountId)
+				writeSecret("password", credentials.password, accountId)
+				clearOtherCredentials(accountId, AuthMethod.Token)
 			}
 
 			is ServerCredentials.ApiKey -> {
-				authMethod = AuthMethod.ApiKey
-				username = user.username
-				settings.remove("password")
-				apiKey = credentials.apiKey
-				settings.remove("jellyfinToken")
-				settings.remove("jellyfinUserId")
-				settings.remove("absAccessToken")
-				settings.remove("absRefreshToken")
-				settings.remove("absUserId")
+				writeString("authMethod", AuthMethod.ApiKey.name, accountId)
+				writeString("username", user.username, accountId)
+				writeSecret("apiKey", credentials.apiKey, accountId)
+				clearOtherCredentials(accountId, AuthMethod.ApiKey)
 			}
 
 			is ServerCredentials.Jellyfin -> {
-				authMethod = AuthMethod.Jellyfin
-				username = credentials.username
-				jellyfinToken = credentials.accessToken
-				jellyfinUserId = credentials.userId
-				settings.remove("password")
-				settings.remove("apiKey")
-				settings.remove("absAccessToken")
-				settings.remove("absRefreshToken")
-				settings.remove("absUserId")
+				writeString("authMethod", AuthMethod.Jellyfin.name, accountId)
+				writeString("username", credentials.username, accountId)
+				writeSecret("jellyfinToken", credentials.accessToken, accountId)
+				writeString("jellyfinUserId", credentials.userId, accountId)
+				clearOtherCredentials(accountId, AuthMethod.Jellyfin)
 			}
 
 			is ServerCredentials.Audiobookshelf -> {
-				authMethod = AuthMethod.Audiobookshelf
-				username = credentials.username
+				writeString("authMethod", AuthMethod.Audiobookshelf.name, accountId)
+				writeString("username", credentials.username, accountId)
 				// the client may have rotated the tokens while validating the session
 				val (accessToken, refreshToken) =
 					(server as? AudiobookshelfMusicServer)?.currentTokens
 						?: (credentials.accessToken to credentials.refreshToken)
-				absAccessToken = accessToken
-				absRefreshToken = refreshToken
-				absUserId = credentials.userId
-				settings.remove("password")
-				settings.remove("apiKey")
-				settings.remove("jellyfinToken")
-				settings.remove("jellyfinUserId")
+				writeSecret("absAccessToken", accessToken, accountId)
+				writeSecret("absRefreshToken", refreshToken, accountId)
+				writeString("absUserId", credentials.userId, accountId)
+				clearOtherCredentials(accountId, AuthMethod.Audiobookshelf)
 			}
 		}
 
-		api = server.bindTokenRefreshPersistence()
-		_state.value = SessionState.Authenticated(
-			currentUser = user,
-			serverInfo = serverInfo
-		)
+		// keep the account list in sync with what the server reports
+		accountStore.account(accountId.orEmpty())
+			?.let { account ->
+				accountStore.update(
+					account.copy(
+						username = readString("username", accountId),
+						instanceUrl = instanceUrl,
+						serverType = serverInfo?.type ?: account.serverType
+					)
+				)
+			}
+
+		if (accountId == this.accountId) {
+			api = server.bindTokenRefreshPersistence(accountId)
+			_state.value = SessionState.Authenticated(
+				currentUser = user,
+				serverInfo = serverInfo
+			)
+		}
+
+		return LoginResult(user = user, serverInfo = serverInfo)
+	}
+
+	private fun clearOtherCredentials(accountId: String?, keep: AuthMethod) {
+		if (keep != AuthMethod.Token) writeSecret("password", null, accountId)
+		if (keep != AuthMethod.ApiKey) writeSecret("apiKey", null, accountId)
+		if (keep != AuthMethod.Jellyfin) {
+			writeSecret("jellyfinToken", null, accountId)
+			writeString("jellyfinUserId", "", accountId)
+		}
+		if (keep != AuthMethod.Audiobookshelf) {
+			writeSecret("absAccessToken", null, accountId)
+			writeSecret("absRefreshToken", null, accountId)
+			writeString("absUserId", "", accountId)
+		}
 	}
 
 	fun logout() {
-		settings["username"] = null
-		settings.remove("password")
-		settings.remove("apiKey")
-		settings.remove("jellyfinToken")
-		settings.remove("jellyfinUserId")
-		settings.remove("absAccessToken")
-		settings.remove("absRefreshToken")
-		settings.remove("absUserId")
-		ttlLruCache.clear()
+		clearCredentials(accountId)
+		markUnauthenticated()
+	}
+
+	/** Removes the stored credentials of one account without touching the account list. */
+	fun clearCredentials(accountId: String?) {
+		if (accountId.isNullOrBlank()) return
+		for (name in LegacyCredentialKeys) {
+			settings.remove(key(name, accountId))
+		}
+		if (accountId == this.accountId) {
+			ttlLruCache.clear()
+			api = serverFactory.create(
+				baseUrl = "",
+				credentials = ServerCredentials.Token("", "")
+			)
+		}
+	}
+
+	fun markUnauthenticated() {
 		_state.value = SessionState.Unauthenticated
 	}
 
 	fun refreshClient() {
 		api = serverFactory.create(
 			baseUrl = instanceUrl,
-			credentials = storedCredentials()
-		).bindTokenRefreshPersistence()
+			credentials = storedCredentials(accountId)
+		).bindTokenRefreshPersistence(accountId)
 	}
 
 	/**
@@ -347,12 +394,13 @@ class SessionManager(
 	}
 
 	/**
-	 * Audiobookshelf rotates its refresh token on every refresh, so refreshed tokens must be persisted.
+	 * Audiobookshelf rotates its refresh token on every refresh, so refreshed tokens must be
+	 * persisted under the account they belong to.
 	 */
-	private fun MusicServer.bindTokenRefreshPersistence(): MusicServer {
+	private fun MusicServer.bindTokenRefreshPersistence(accountId: String?): MusicServer {
 		(this as? AudiobookshelfMusicServer)?.onTokensRefreshed = { accessToken, refreshToken ->
-			absAccessToken = accessToken
-			absRefreshToken = refreshToken
+			writeSecret("absAccessToken", accessToken, accountId)
+			writeSecret("absRefreshToken", refreshToken, accountId)
 			Logger.i(TAG, "Persisted refreshed Audiobookshelf tokens")
 		}
 		return this
@@ -365,10 +413,23 @@ class SessionManager(
 		} else {
 			"https://$rawUrl"
 		}
-		if (formattedUrl.isNotBlank() && formattedUrl != instanceUrl) {
-			instanceUrl = formattedUrl
-			refreshClient()
+		if (formattedUrl.isBlank() || formattedUrl == instanceUrl) return
+
+		val oldDefaultLabel = defaultAccountLabel(instanceUrl)
+		writeString("instanceUrl", formattedUrl)
+		accountStore.account(accountId.orEmpty())?.let { account ->
+			accountStore.update(
+				account.copy(
+					instanceUrl = formattedUrl,
+					label = if (account.label == oldDefaultLabel) {
+						defaultAccountLabel(formattedUrl)
+					} else {
+						account.label
+					}
+				)
+			)
 		}
+		refreshClient()
 	}
 
 	fun getCoverArtUrl(coverArtId: String) = api.getCoverArtUrl(

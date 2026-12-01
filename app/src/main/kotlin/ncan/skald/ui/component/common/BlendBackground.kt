@@ -93,6 +93,7 @@ fun BlendBackground(
 	val coilPlatformContext = LocalCoilPlatformContext.current
 	val staticImageLoader = koinInject<ImageLoader>(named("static"))
 	val sessionManager = koinInject<SessionManager>()
+	val accountStore = koinInject<ncan.skald.domain.accounts.AccountStore>()
 
 	PlatformLayerComposable(
 		modifier = modifier
@@ -111,8 +112,10 @@ fun BlendBackground(
 					.disableHardwareIfCucked()
 					.data(targetCoverArtId?.let { sessionManager.getCoverArtUrl(it) })
 					.size(ART_SIZE_PX, ART_SIZE_PX)
-					.memoryCacheKey(targetCoverArtId?.let { "${it}_static_$ART_SIZE_PX" })
-					.diskCacheKey(targetCoverArtId)
+					.memoryCacheKey(
+						targetCoverArtId?.let { "${accountStore.coverCacheKey(it)}_static_$ART_SIZE_PX" }
+					)
+					.diskCacheKey(targetCoverArtId?.let { accountStore.coverCacheKey(it) })
 					.diskCachePolicy(CachePolicy.ENABLED)
 					.memoryCachePolicy(CachePolicy.ENABLED)
 					.build()

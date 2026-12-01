@@ -100,6 +100,14 @@
 			android:process=":crash"
 			android:theme="@style/Theme.Skald" />
 
+		<activity
+			android:name=".RestartActivity"
+			android:excludeFromRecents="true"
+			android:exported="false"
+			android:noHistory="true"
+			android:process=":restart"
+			android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
 		<service
 			android:name="ncan.skald.playback.exoplayer.ExoPlaybackService"
 			android:enabled="true"

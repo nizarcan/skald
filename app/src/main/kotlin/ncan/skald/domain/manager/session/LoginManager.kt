@@ -28,25 +28,26 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import ncan.skald.domain.repository.DbRepository
+import ncan.skald.domain.accounts.Account
+import ncan.skald.domain.accounts.AccountStore
+import ncan.skald.domain.accounts.AppRestarter
+import ncan.skald.domain.accounts.defaultAccountLabel
 import ncan.skald.domain.server.AuthMethod
 import ncan.skald.domain.server.InvalidCredentialsException
 import ncan.skald.domain.server.audiobookshelf.AudiobookshelfMusicServerFactory
 import ncan.skald.domain.server.jellyfin.JellyfinMusicServerFactory
-import ncan.skald.domain.sync.SyncCoordinator
 import ncan.skald.ui.core.LoginEvent
 import ncan.skald.ui.core.LoginField
 import ncan.skald.ui.core.LoginFormState
 import ncan.skald.ui.util.AddressUtil
+import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(FlowPreview::class)
 class LoginManager(
-	private val repository: DbRepository,
 	private val sessionManager: SessionManager,
-	private val syncManager: SyncManager,
-	private val syncCoordinator: SyncCoordinator,
-	private val downloadManager: DownloadManager,
+	private val accountStore: AccountStore,
+	private val appRestarter: AppRestarter,
 	private val jellyfinFactory: JellyfinMusicServerFactory,
 	private val audiobookshelfFactory: AudiobookshelfMusicServerFactory
 ) {
@@ -59,8 +60,25 @@ class LoginManager(
 
 	var authMethod by mutableStateOf(AuthMethod.Token)
 
+	/** True while the account sheet's "Add a server" flow is open. */
+	var isAddingAccount by mutableStateOf(false)
+		private set
+
 	var supportsApiKeyAuthentication by mutableStateOf(false)
 		private set
+
+	fun startAddAccount() {
+		isAddingAccount = true
+		validationShown.value = false
+		instanceState.clearText()
+		usernameState.clearText()
+		passwordState.clearText()
+		authMethod = AuthMethod.Token
+	}
+
+	fun cancelAddAccount() {
+		isAddingAccount = false
+	}
 
 	fun selectAuthMethod(method: AuthMethod) {
 		if (authMethod != method) {
@@ -160,25 +178,38 @@ class LoginManager(
 			return
 		}
 
-		scope.launch {
-			val normalizedUrl = normalizeUrl(url)
+		val normalizedUrl = normalizeUrl(url)
 
-			try {
+		// adding an account that is already in the switcher is pointless and would create a second DB
+		if (isAddingAccount && accountStore.findDuplicate(normalizedUrl, username) != null) {
+			_events.tryEmit(LoginEvent.DuplicateAccount)
+			return
+		}
+
+		scope.launch {
+			// re-authenticating a stale account reuses its id, so its local data is kept
+			val targetAccountId = accountStore.findDuplicate(normalizedUrl, username)?.id
+				?: UUID.randomUUID().toString()
+
+			val result = try {
 				_events.tryEmit(LoginEvent.Loading)
 				when (method) {
 					AuthMethod.Token -> {
-						sessionManager.login(normalizedUrl, username, secret)
+						sessionManager.login(normalizedUrl, username, secret, targetAccountId)
 					}
+
 					AuthMethod.ApiKey -> {
-						sessionManager.login(normalizedUrl, secret)
+						sessionManager.login(normalizedUrl, secret, targetAccountId)
 					}
+
 					AuthMethod.Jellyfin -> {
 						val creds = jellyfinFactory.authenticate(normalizedUrl, username, secret)
-						sessionManager.loginJellyfin(normalizedUrl, creds)
+						sessionManager.loginJellyfin(normalizedUrl, creds, targetAccountId)
 					}
+
 					AuthMethod.Audiobookshelf -> {
 						val creds = audiobookshelfFactory.authenticate(normalizedUrl, username, secret)
-						sessionManager.loginAudiobookshelf(normalizedUrl, creds)
+						sessionManager.loginAudiobookshelf(normalizedUrl, creds, targetAccountId)
 					}
 				}
 			} catch (_: InvalidCredentialsException) {
@@ -189,20 +220,54 @@ class LoginManager(
 				return@launch
 			}
 
-			syncManager.triggerManualSync()
+			// API key logins only learn the user name after the server answered
+			val duplicate = accountStore.findDuplicate(
+				instanceUrl = normalizedUrl,
+				username = result.user.username,
+				excludingId = targetAccountId
+			)
+
+			if (duplicate != null) {
+				sessionManager.clearCredentials(targetAccountId)
+				_events.tryEmit(LoginEvent.DuplicateAccount)
+				return@launch
+			}
+
+			val existing = accountStore.account(targetAccountId)
+			val serverType = result.serverInfo?.type
+
+			val account = if (existing != null) {
+				existing.copy(
+					authMethodName = method.name,
+					instanceUrl = normalizedUrl,
+					username = result.user.username,
+					serverType = serverType ?: existing.serverType
+				)
+			} else {
+				Account(
+					id = targetAccountId,
+					authMethodName = method.name,
+					instanceUrl = normalizedUrl,
+					username = result.user.username,
+					label = defaultAccountLabel(normalizedUrl),
+					serverType = serverType,
+					addedAt = System.currentTimeMillis()
+				)
+			}
+
+			if (existing == null) {
+				accountStore.add(account)
+			} else {
+				accountStore.update(account)
+			}
+
+			val isFirstAccount = accountStore.accounts.size == 1
+			if (isFirstAccount) accountStore.adoptPendingPreferences(targetAccountId)
+			accountStore.setActiveAccountId(targetAccountId)
+
+			// the database, the server client and the player all need the new account: restart
 			_events.tryEmit(LoginEvent.Success)
-		}
-	}
-
-	fun logout() {
-		syncManager.stopPeriodicSync()
-		downloadManager.cancelAllActiveDownloads()
-		sessionManager.logout()
-
-		scope.launch {
-			syncManager.stopPeriodicSyncAndWait()
-			syncCoordinator.awaitIdle()
-			repository.removeEverything()
+			appRestarter.restart()
 		}
 	}
 }

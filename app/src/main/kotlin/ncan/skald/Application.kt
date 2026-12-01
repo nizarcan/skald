@@ -10,6 +10,7 @@ import android.app.ActivityManager
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import com.russhwolf.settings.Settings
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.androidx.workmanager.koin.workManagerFactory
@@ -18,13 +19,17 @@ import org.koin.core.component.KoinComponent
 import org.koin.dsl.module
 import ncan.skald.di.ActivityProvider
 import ncan.skald.di.initKoin
+import ncan.skald.domain.accounts.AndroidAccountMigration
+import ncan.skald.domain.accounts.AccountStore
+import ncan.skald.domain.accounts.LegacyAccountMigration
+import ncan.skald.domain.accounts.SettingsAccountKeyValueStore
 import kotlin.system.exitProcess
 
 class Application : android.app.Application(), KoinComponent {
 	override fun onCreate() {
 		super.onCreate()
 
-		if (isCrashProcess()) {
+		if (isAuxiliaryProcess()) {
 			return
 		}
 
@@ -42,6 +47,8 @@ class Application : android.app.Application(), KoinComponent {
 			}
 		}
 
+		runAccountMigration()
+
 		initKoin {
 			modules(module(createdAtStart = true) {
 				singleOf(::ActivityProvider)
@@ -52,7 +59,31 @@ class Application : android.app.Application(), KoinComponent {
 		}
 	}
 
-	private fun isCrashProcess(): Boolean {
+	private fun runAccountMigration() {
+		try {
+			val store = SettingsAccountKeyValueStore(Settings())
+			val outcome = LegacyAccountMigration(store).run()
+			val firstAccount = outcome?.account ?: AccountStore(store).accounts.firstOrNull()
+
+			// the file moves are idempotent, so a previous run that stopped after rewriting the
+			// settings still finishes here instead of losing the database or the downloads
+			if (firstAccount != null) {
+				AndroidAccountMigration.migrate(
+					context = this,
+					accountId = firstAccount.id,
+					accountIds = AccountStore(store).accounts.map { it.id }.toSet()
+				)
+			}
+
+			if (outcome != null) {
+				Log.i("Application", "Migrated the single account to account ${outcome.account.id}")
+			}
+		} catch (e: Exception) {
+			Log.e("Application", "Account migration failed", e)
+		}
+	}
+
+	private fun isAuxiliaryProcess(): Boolean {
 		val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
 			getProcessName()
 		} else {
@@ -60,6 +91,6 @@ class Application : android.app.Application(), KoinComponent {
 			val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
 			am.runningAppProcesses?.find { it.pid == pid }?.processName
 		}
-		return processName?.endsWith(":crash") == true
+		return processName?.endsWith(":crash") == true || processName?.endsWith(":restart") == true
 	}
 }

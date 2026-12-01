@@ -11,13 +11,17 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import org.koin.android.ext.koin.androidApplication
 import org.koin.dsl.module
 import ncan.skald.database.CacheDatabase
+import ncan.skald.domain.accounts.AccountFiles
+import ncan.skald.domain.accounts.AccountStore
 
 val databaseModule = module {
 	single<CacheDatabase> {
 		val context = androidApplication()
 		context.deleteDatabase("downloads.db")
 		val dbPath = context
-			.getDatabasePath("cache.db")
+			.getDatabasePath(
+				AccountFiles.databaseName(get<AccountStore>().activeAccountId)
+			)
 			.absolutePath
 		Room
 			.databaseBuilder<CacheDatabase>(get(), dbPath)

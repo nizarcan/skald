@@ -7,6 +7,11 @@
 package ncan.skald.ui.component.layout
 
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -32,6 +37,8 @@ import ncan.skald.domain.model.settings.NavbarConfig
 import ncan.skald.domain.model.settings.NavbarTab
 import ncan.skald.icons.Icons
 import ncan.skald.icons.outlined.AccountCircle
+import ncan.skald.icons.outlined.LibraryBooks
+import ncan.skald.icons.outlined.LibraryMusic
 import ncan.skald.icons.outlined.Search
 import ncan.skald.ui.component.common.TooltipBox
 import ncan.skald.ui.component.sheet.AccountSheet
@@ -108,10 +115,29 @@ private fun Actions(
 		IconButton(onClick = {
 			accountSheetOpen = true
 		}) {
-			Icon(
-				imageVector = Icons.Outlined.AccountCircle,
-				contentDescription = stringResource(R.string.title_account)
-			)
+			BadgedBox(
+				badge = {
+					Badge(
+						containerColor = MaterialTheme.colorScheme.primary,
+						contentColor = MaterialTheme.colorScheme.onPrimary
+					) {
+						Icon(
+							imageVector = if (isAudiobookServer) {
+								Icons.Outlined.LibraryBooks
+							} else {
+								Icons.Outlined.LibraryMusic
+							},
+							contentDescription = null,
+							modifier = Modifier.size(10.dp)
+						)
+					}
+				}
+			) {
+				Icon(
+					imageVector = Icons.Outlined.AccountCircle,
+					contentDescription = stringResource(R.string.title_account)
+				)
+			}
 		}
 	}
 

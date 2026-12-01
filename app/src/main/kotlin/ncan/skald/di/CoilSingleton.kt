@@ -20,6 +20,7 @@ import coil3.request.ImageResult
 import coil3.request.crossfade
 import coil3.serviceLoaderEnabled
 import coil3.size.Dimension
+import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.manager.runtime.StorageManager
@@ -32,7 +33,8 @@ class CoilSingleton(
 	preferenceManager: PreferenceManager,
 	dnsResolver: SkaldDnsResolver,
 	private val storageManager: StorageManager,
-	private val sessionManager: SessionManager
+	private val sessionManager: SessionManager,
+	private val accountStore: AccountStore
 ) {
 	private var sharedDiskCache: DiskCache? = null
 	private var sharedMemoryCache: MemoryCache? = null
@@ -64,7 +66,9 @@ class CoilSingleton(
 
 				val uri = url.toUri()
 				val idParam = uri.getQueryParameter("id")
-				val baseKey = idParam ?: request.diskCacheKey
+				// account ids can be identical between servers, so cache keys are namespaced
+				val accountPrefix = accountStore.coverCachePrefix()
+				val baseKey = idParam?.let { accountPrefix + it } ?: request.diskCacheKey
 
 				// servers with server side image sizing (ABS) get a fixed width bucket in the URL,
 				// everyone else keeps the historical `size` query parameter
@@ -75,11 +79,12 @@ class CoilSingleton(
 					serverSizedUrl = serverSizedUrl,
 					coverArtId = idParam
 				)
+				val sizedCacheKey = accountPrefix + sized.cacheKey
 
 				val diskCache = getDiskCache()
 				val (finalData, finalCacheKey) = when {
-					diskCache.openSnapshot(sized.cacheKey)?.use { true } == true -> {
-						sized.url.toUri() to sized.cacheKey
+					diskCache.openSnapshot(sizedCacheKey)?.use { true } == true -> {
+						sized.url.toUri() to sizedCacheKey
 					}
 
 					baseKey != null && diskCache.openSnapshot(baseKey)?.use { true } == true -> {
@@ -87,7 +92,7 @@ class CoilSingleton(
 					}
 
 					else -> {
-						sized.url.toUri() to sized.cacheKey
+						sized.url.toUri() to sizedCacheKey
 					}
 				}
 
@@ -112,7 +117,9 @@ class CoilSingleton(
 			val coverId = (request.data as? String)
 				?.toUri()
 				?.getQueryParameter("id")
-				?: request.diskCacheKey?.substringBefore("#size=")
+				?: request.diskCacheKey
+					?.substringAfter("|", missingDelimiterValue = request.diskCacheKey ?: "")
+					?.substringBefore("#size=")
 
 			val file = coverId?.let(storageManager::getCoverArtFile)
 				?: return chain.proceed()
