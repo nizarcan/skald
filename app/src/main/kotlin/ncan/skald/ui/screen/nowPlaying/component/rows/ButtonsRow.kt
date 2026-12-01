@@ -51,8 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.koinInject
 import ncan.skald.R
-import ncan.skald.playback.PlayerRepository
-import ncan.skald.preferences.PreferenceManager
 import ncan.skald.icons.Icons
 import ncan.skald.icons.filled.RepeatOn
 import ncan.skald.icons.filled.RepeatOneOn
@@ -61,6 +59,8 @@ import ncan.skald.icons.filled.SkipNext
 import ncan.skald.icons.filled.SkipPrevious
 import ncan.skald.icons.outlined.Repeat
 import ncan.skald.icons.outlined.Shuffle
+import ncan.skald.playback.PlayerRepository
+import ncan.skald.preferences.PreferenceManager
 import ncan.skald.ui.util.playPauseIconPainter
 
 @Composable
@@ -109,12 +109,38 @@ fun NowPlayingButtonsRow() {
 		}
 	}
 
+	val playPause: @Composable (Modifier) -> Unit = { modifier ->
+		PlayPauseButton(
+			modifier = modifier,
+			scaleValue = scale.value,
+			enabled = enabled,
+			isPaused = playerState.isPaused,
+			isLoading = playerState.isLoading,
+			interactionSource = interactionSource,
+			onClick = {
+				haptic.performHapticFeedback(hapticType)
+				player.togglePlay()
+			}
+		)
+	}
+
 	Row(
 		modifier = Modifier.widthIn(max = 400.dp),
 		horizontalArrangement = Arrangement.spacedBy(16.dp),
 		verticalAlignment = Alignment.CenterVertically
 	) {
 		if (isBook) {
+			// Books navigate chapters, not a queue: previous/next chapter around the skip buttons.
+			// A book without chapters has nowhere to go, so they stay disabled and the layout keeps
+			// the same shape as a chaptered book.
+			val canChangeChapter = hasChapters
+			SkipTrackButton(
+				modifier = Modifier.weight(1f),
+				previous = true,
+				useChapterLabels = true,
+				enabled = enabled && canChangeChapter,
+				onClick = { player.previous() }
+			)
 			SkipButton(
 				modifier = Modifier.weight(1f),
 				label = "-${preferenceManager.skipBackSeconds}s",
@@ -125,9 +151,27 @@ fun NowPlayingButtonsRow() {
 				enabled = enabled,
 				onClick = { player.skipBackward() }
 			)
+			playPause(Modifier.weight(1.3f).aspectRatio(1f))
+			SkipButton(
+				modifier = Modifier.weight(1f),
+				label = "+${preferenceManager.skipForwardSeconds}s",
+				contentDescription = stringResource(
+					R.string.action_skip_forward,
+					preferenceManager.skipForwardSeconds
+				),
+				enabled = enabled,
+				onClick = { player.skipForward() }
+			)
+			SkipTrackButton(
+				modifier = Modifier.weight(1f),
+				previous = false,
+				useChapterLabels = true,
+				enabled = enabled && canChangeChapter,
+				onClick = { player.next() }
+			)
+			return@Row
 		}
 
-		if (!isBook) {
 		IconButton(
 			modifier = Modifier
 				.weight(1f)
@@ -153,118 +197,122 @@ fun NowPlayingButtonsRow() {
 				)
 			}
 		}
-		}
 
-		IconButton(
-			modifier = Modifier.weight(1f).aspectRatio(1f),
-			onClick = {
-				player.previous()
-			},
-			enabled = enabled
-		) {
-			Icon(
-				imageVector = Icons.Filled.SkipPrevious,
-				contentDescription = stringResource(
-					if (hasChapters) R.string.action_previous_chapter else R.string.action_previous_song
-				),
-				modifier = Modifier.size(32.dp)
-			)
-		}
+		SkipTrackButton(
+			modifier = Modifier.weight(1f),
+			previous = true,
+			useChapterLabels = hasChapters,
+			enabled = enabled,
+			onClick = { player.previous() }
+		)
+		playPause(Modifier.weight(1.3f).aspectRatio(1f))
+		SkipTrackButton(
+			modifier = Modifier.weight(1f),
+			previous = false,
+			useChapterLabels = hasChapters,
+			enabled = enabled,
+			onClick = { player.next() }
+		)
+
 		IconButton(
 			modifier = Modifier
-				.weight(1.3f)
+				.weight(1f)
 				.aspectRatio(1f)
-				.scale(scale.value)
-				.clip(CircleShape)
-				.indication(interactionSource, ripple(color = Color.Black)),
-			colors = IconButtonDefaults.filledIconButtonColors(),
-			onClick = {
-				haptic.performHapticFeedback(hapticType)
-				player.togglePlay()
-			},
-			enabled = enabled,
-			interactionSource = interactionSource
-		) {
-			val painter = playPauseIconPainter(playerState.isPaused)
-			val description = stringResource(
-				if (playerState.isPaused)
-					R.string.action_play
-				else R.string.action_pause
-			)
-			AnimatedContent(playerState.isLoading) { isBuffering ->
-				if (!isBuffering) {
-					Icon(
-						painter = painter,
-						contentDescription = description,
-						modifier = Modifier.size(40.dp)
-					)
-				} else {
-					CircularProgressIndicator(
-						Modifier.size(40.dp),
-						color = MaterialTheme.colorScheme.onPrimary,
-						trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = .5f),
-					)
-				}
-			}
-		}
-		IconButton(
-			modifier = Modifier.weight(1f).aspectRatio(1f),
-			onClick = {
-				player.next()
-			},
-			enabled = enabled,
-		) {
-			Icon(
-				imageVector = Icons.Filled.SkipNext,
-				contentDescription = stringResource(
-					if (hasChapters) R.string.action_next_chapter else R.string.action_next_song
-				),
-				modifier = Modifier.size(32.dp)
-			)
-		}
-
-		if (!isBook) {
-			IconButton(
-				modifier = Modifier
-					.weight(1f)
-					.aspectRatio(1f)
-					.semantics {
-						stateDescription = repeatStateDescription
-					},
-				onClick = {
-					player.toggleRepeat()
+				.semantics {
+					stateDescription = repeatStateDescription
 				},
-				enabled = enabled,
-			) {
-				AnimatedContent(
-					targetState = playerState.repeatMode,
-					transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) }
-				) { mode ->
-					Icon(
-						imageVector = when (mode) {
-							1 -> Icons.Filled.RepeatOneOn
-							2 -> Icons.Filled.RepeatOn
-							else -> Icons.Outlined.Repeat
-						},
-						contentDescription = null,
-						modifier = Modifier.size(24.dp)
-					)
-				}
+			onClick = {
+				player.toggleRepeat()
+			},
+			enabled = enabled,
+		) {
+			AnimatedContent(
+				targetState = playerState.repeatMode,
+				transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) }
+			) { mode ->
+				Icon(
+					imageVector = when (mode) {
+						1 -> Icons.Filled.RepeatOneOn
+						2 -> Icons.Filled.RepeatOn
+						else -> Icons.Outlined.Repeat
+					},
+					contentDescription = null,
+					modifier = Modifier.size(24.dp)
+				)
 			}
 		}
+	}
+}
 
-		if (isBook) {
-			SkipButton(
-				modifier = Modifier.weight(1f),
-				label = "+${preferenceManager.skipForwardSeconds}s",
-				contentDescription = stringResource(
-					R.string.action_skip_forward,
-					preferenceManager.skipForwardSeconds
-				),
-				enabled = enabled,
-				onClick = { player.skipForward() }
-			)
+@Composable
+private fun PlayPauseButton(
+	modifier: Modifier,
+	scaleValue: Float,
+	enabled: Boolean,
+	isPaused: Boolean,
+	isLoading: Boolean,
+	interactionSource: MutableInteractionSource,
+	onClick: () -> Unit
+) {
+	IconButton(
+		modifier = modifier
+			.scale(scaleValue)
+			.clip(CircleShape)
+			.indication(interactionSource, ripple(color = Color.Black)),
+		colors = IconButtonDefaults.filledIconButtonColors(),
+		onClick = onClick,
+		enabled = enabled,
+		interactionSource = interactionSource
+	) {
+		val painter = playPauseIconPainter(isPaused)
+		val description = stringResource(
+			if (isPaused)
+				R.string.action_play
+			else R.string.action_pause
+		)
+		AnimatedContent(isLoading) { isBuffering ->
+			if (!isBuffering) {
+				Icon(
+					painter = painter,
+					contentDescription = description,
+					modifier = Modifier.size(40.dp)
+				)
+			} else {
+				CircularProgressIndicator(
+					Modifier.size(40.dp),
+					color = MaterialTheme.colorScheme.onPrimary,
+					trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = .5f),
+				)
+			}
 		}
+	}
+}
+
+@Composable
+private fun SkipTrackButton(
+	modifier: Modifier = Modifier,
+	previous: Boolean,
+	useChapterLabels: Boolean,
+	enabled: Boolean,
+	onClick: () -> Unit
+) {
+	IconButton(
+		modifier = modifier.aspectRatio(1f),
+		onClick = onClick,
+		enabled = enabled
+	) {
+		Icon(
+			imageVector = if (previous) Icons.Filled.SkipPrevious else Icons.Filled.SkipNext,
+			contentDescription = stringResource(
+				when {
+					useChapterLabels && previous -> R.string.action_previous_chapter
+					useChapterLabels -> R.string.action_next_chapter
+					previous -> R.string.action_previous_song
+					else -> R.string.action_next_song
+				}
+			),
+			modifier = Modifier.size(32.dp)
+		)
 	}
 }
 

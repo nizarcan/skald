@@ -153,6 +153,7 @@
 	<string name="option_now_playing_background_style_dynamic">Dynamic</string>
 	<string name="option_accent_colour">Palette accent</string>
 	<string name="option_now_playing_song_info">Show technical song info</string>
+	<string name="option_now_playing_audiobook_file_info">Show technical file info for audiobooks</string>
 	<string name="option_now_playing_slider_style">Slider style</string>
 	<string name="option_now_playing_slider_style_flat">Flat</string>
 	<string name="option_now_playing_slider_style_squiggly">Squiggly</string>
@@ -687,6 +688,16 @@
 
 	<string name="audiobook_read_more">Read more</string>
 	<string name="audiobook_show_less">Show less</string>
+	<string name="audiobook_go_to_book">Go to book</string>
+	<string name="audiobook_chapter_short">Ch. %1$d/%2$d</string>
+	<string name="audiobook_finishes_in">Finishes in %1$s instead of %2$s</string>
+	<string name="audiobook_mini_chapter_subtitle">−%1$s · %2$s</string>
+	<string name="audiobook_mini_book_left">−%1$s left</string>
+	<string name="audiobook_end_of_chapter_in">in %1$s</string>
+	<string name="audiobook_sleep_timer_remaining">Sleep timer · %1$s left</string>
+	<string name="audiobook_tool_speed">Speed</string>
+	<string name="audiobook_tool_sleep">Sleep</string>
+	<string name="audiobook_tool_chapters">Chapters</string>
 	<string name="audiobook_go_to_author">Go to author</string>
 	<string name="audiobook_go_to_series">Go to series</string>
 	<string name="audiobook_about">About this book</string>

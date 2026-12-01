@@ -9,6 +9,7 @@ package ncan.skald.ui.screen.nowPlaying
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,11 +19,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -47,9 +52,24 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.koinInject
 import ncan.skald.R
+import ncan.skald.domain.playback.listeningTimeAtSpeed
+import ncan.skald.icons.Icons
+import ncan.skald.icons.outlined.Check
 import ncan.skald.playback.PlayerRepository
+import ncan.skald.ui.util.formatPlaybackSpeed
 import ncan.skald.ui.util.rememberDraggableListState
+import ncan.skald.util.toSummaryString
 import kotlin.math.round
+import kotlin.time.Duration
+
+private val audiobookSpeeds = listOf(
+	0.8f,
+	1.0f,
+	1.2f,
+	1.5f,
+	1.75f,
+	2.0f
+)
 
 @Composable
 fun PlaybackSpeedScreen() {
@@ -57,6 +77,7 @@ fun PlaybackSpeedScreen() {
 	val lazyListState = rememberLazyListState()
 	val haptic = LocalHapticFeedback.current
 	val playerState by player.uiState.collectAsStateWithLifecycle()
+	val audiobookState by player.audiobookState.collectAsStateWithLifecycle()
 
 	val draggableState = rememberDraggableListState(lazyListState) { from, to ->
 		player.moveQueueItem(from, to)
@@ -64,7 +85,9 @@ fun PlaybackSpeedScreen() {
 	}
 
 	val selectedSpeed = playerState.playbackSpeed
-	val speedSliderState = rememberSliderState(value = selectedSpeed, trackRange = 0.5f..2.0f)
+	val isBook = audiobookState.isBook
+	val maxSpeed = if (isBook) 3.0f else 2.0f
+	val speedSliderState = rememberSliderState(value = selectedSpeed, trackRange = 0.5f..maxSpeed)
 	val playbackSpeeds = listOf(
 		1.0f,
 		1.25f,
@@ -75,6 +98,139 @@ fun PlaybackSpeedScreen() {
 
 	LaunchedEffect(selectedSpeed) {
 		speedSliderState.value = selectedSpeed
+	}
+
+	if (isBook) {
+		// Books get the full 0.5x - 3x range, a finish estimate and book speed presets. The sheet
+		// is still Navic's sheet; only its content is audiobook specific.
+		val contentPadding = WindowInsets.systemBars
+			.only(WindowInsetsSides.Bottom)
+			.asPaddingValues()
+
+		LazyColumn(
+			modifier = Modifier
+				.padding(horizontal = 12.dp, vertical = 4.dp)
+				.fillMaxWidth()
+				.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
+			contentPadding = contentPadding
+		) {
+			item {
+				Column(
+					modifier = Modifier
+						.fillMaxWidth()
+						.padding(vertical = 8.dp),
+					horizontalAlignment = Alignment.CenterHorizontally
+				) {
+					Text(
+						text = stringResource(R.string.option_playback_speed),
+						style = MaterialTheme.typography.titleLarge
+					)
+					Spacer(Modifier.height(8.dp))
+					Text(
+						text = formatPlaybackSpeed(selectedSpeed),
+						style = MaterialTheme.typography.displaySmall,
+						color = MaterialTheme.colorScheme.primary
+					)
+					val remaining = audiobookState.bookRemaining
+					if (remaining > Duration.ZERO) {
+						Text(
+							text = stringResource(
+								R.string.audiobook_finishes_in,
+								listeningTimeAtSpeed(remaining, selectedSpeed).toSummaryString(),
+								remaining.toSummaryString()
+							),
+							style = MaterialTheme.typography.bodyMedium,
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					}
+				}
+			}
+
+			item {
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.padding(horizontal = 12.dp),
+					verticalAlignment = Alignment.CenterVertically
+				) {
+					Slider(
+						state = speedSliderState,
+						onValueChange = { newValue ->
+							val snappedValue = round(newValue * 20f) / 20f
+							speedSliderState.value = snappedValue
+							player.setPlaybackSpeed(snappedValue)
+						},
+						modifier = Modifier.weight(1f),
+						colors = SliderDefaults.colors(
+							thumbColor = MaterialTheme.colorScheme.primary,
+							activeTrackColor = MaterialTheme.colorScheme.primary,
+							inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+						)
+					)
+				}
+
+				Spacer(Modifier.height(8.dp))
+			}
+
+			item {
+				FlowRow(
+					modifier = Modifier
+						.fillMaxWidth()
+						.padding(horizontal = 16.dp, vertical = 8.dp),
+					horizontalArrangement = Arrangement.spacedBy(8.dp),
+					verticalArrangement = Arrangement.spacedBy(8.dp),
+					maxItemsInEachRow = 3
+				) {
+					audiobookSpeeds.forEach { speed ->
+						val isSelected = speed == selectedSpeed
+						FilterChip(
+							selected = isSelected,
+							onClick = { player.setPlaybackSpeed(speed) },
+							label = {
+								Text(
+									text = if (speed == speed.toInt().toFloat()) {
+										"${speed.toInt()}.0×"
+									} else {
+										formatPlaybackSpeed(speed)
+									},
+									maxLines = 1
+								)
+							},
+							shape = MaterialTheme.shapes.small,
+							leadingIcon = if (isSelected) {
+								{
+									Icon(
+										imageVector = Icons.Outlined.Check,
+										contentDescription = null,
+										modifier = Modifier.size(FilterChipDefaults.IconSize)
+									)
+								}
+							} else {
+								null
+							}
+						)
+					}
+				}
+			}
+
+			item {
+				val interactionSource = remember { MutableInteractionSource() }
+				ListItem(
+					onClick = { player.setPreservePitch(!playerState.preservePitch) },
+					interactionSource = interactionSource,
+					content = { Text(stringResource(R.string.option_preserve_pitch)) },
+					colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+					trailingContent = {
+						Switch(
+							checked = playerState.preservePitch,
+							onCheckedChange = player::setPreservePitch,
+							interactionSource = interactionSource
+						)
+					}
+				)
+			}
+		}
+		return
 	}
 
 	LazyColumn(

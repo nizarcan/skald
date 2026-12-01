@@ -60,6 +60,7 @@ import ncan.skald.ui.navigation.Screen
 import ncan.skald.ui.screen.settings.viewmodel.NavtabsViewModel
 import ncan.skald.ui.util.appendArtists
 import ncan.skald.ui.viewmodel.RootViewModel
+import ncan.skald.util.toHoursMinutesSeconds
 
 @Composable
 fun SideBar() {
@@ -139,7 +140,25 @@ private fun SideBarMiniPlayer(
 
 	val player = koinInject<PlayerRepository>()
 	val playerState by player.uiState.collectAsStateWithLifecycle()
+	val audiobookState by player.audiobookState.collectAsStateWithLifecycle()
 	val song = playerState.currentSong
+	val isBook = audiobookState.isBook
+	val bookTitle = song?.albumTitle ?: song?.title.orEmpty()
+	val title = if (isBook) {
+		audiobookState.currentChapter?.title ?: bookTitle
+	} else {
+		song?.title
+	}
+	val bookSubtitle = if (isBook) {
+		val remaining = audiobookState.remaining.toHoursMinutesSeconds()
+		if (audiobookState.hasChapters) {
+			stringResource(R.string.audiobook_mini_chapter_subtitle, remaining, bookTitle)
+		} else {
+			stringResource(R.string.audiobook_mini_book_left, remaining)
+		}
+	} else {
+		null
+	}
 
 	val padding by animateDpAsState(
 		if (railExpanded) 8.dp else 0.dp,
@@ -184,21 +203,31 @@ private fun SideBarMiniPlayer(
 			) {
 				Column(Modifier.padding(start = 12.dp)) {
 					Text(
-						text = song?.title ?: stringResource(R.string.info_not_playing),
+						text = title ?: stringResource(R.string.info_not_playing),
 						maxLines = 1,
 						overflow = TextOverflow.Ellipsis,
 						style = MaterialTheme.typography.bodyMedium
 					)
-					song?.artists?.let { artists ->
+					if (bookSubtitle != null) {
 						Text(
-							text = buildAnnotatedString {
-								appendArtists(artists)
-							},
+							text = bookSubtitle,
 							maxLines = 1,
 							overflow = TextOverflow.Ellipsis,
 							color = MaterialTheme.colorScheme.onSurfaceVariant,
 							style = MaterialTheme.typography.bodyMedium
 						)
+					} else {
+						song?.artists?.let { artists ->
+							Text(
+								text = buildAnnotatedString {
+									appendArtists(artists)
+								},
+								maxLines = 1,
+								overflow = TextOverflow.Ellipsis,
+								color = MaterialTheme.colorScheme.onSurfaceVariant,
+								style = MaterialTheme.typography.bodyMedium
+							)
+						}
 					}
 				}
 			}

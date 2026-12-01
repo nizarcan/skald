@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -21,23 +22,39 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ncan.skald.R
 import ncan.skald.domain.model.DomainChapter
+import ncan.skald.domain.playback.playedChapters
 import ncan.skald.icons.Icons
 import ncan.skald.icons.filled.Play
+import ncan.skald.icons.outlined.Check
 import ncan.skald.util.toHoursMinutesSeconds
+import kotlin.time.Duration
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChapterSheet(
 	chapters: List<DomainChapter>,
 	currentChapterIndex: Int,
+	bookPosition: Duration,
 	onChapterSelected: (Int) -> Unit,
 	onDismissRequest: () -> Unit
 ) {
+	val listState = rememberLazyListState()
+	val played = remember(chapters, bookPosition) { playedChapters(chapters, bookPosition) }
+
+	// Open at the current chapter instead of at the top of a 30+ chapter list.
+	LaunchedEffect(currentChapterIndex) {
+		if (currentChapterIndex >= 0) {
+			listState.scrollToItem((currentChapterIndex - 2).coerceAtLeast(0))
+		}
+	}
+
 	ModalBottomSheet(
 		onDismissRequest = onDismissRequest
 	) {
@@ -54,10 +71,12 @@ fun ChapterSheet(
 
 			LazyColumn(
 				modifier = Modifier.fillMaxWidth(),
+				state = listState,
 				verticalArrangement = Arrangement.spacedBy(2.dp)
 			) {
 				itemsIndexed(chapters) { index, chapter ->
 					val isCurrent = index == currentChapterIndex
+					val isPlayed = index in played
 
 					ListItem(
 						modifier = Modifier
@@ -71,24 +90,32 @@ fun ChapterSheet(
 							}
 						),
 						leadingContent = {
-							Icon(
-								imageVector = Icons.Filled.Play,
-								contentDescription = null,
-								tint = if (isCurrent) {
-									MaterialTheme.colorScheme.primary
-								} else {
-									MaterialTheme.colorScheme.onSurfaceVariant
-								}
-							)
-						},
-						supportingContent = {
-							Text(
-								text = "${chapter.start.toHoursMinutesSeconds()} · " +
-									chapter.duration.toHoursMinutesSeconds()
-							)
+							if (isCurrent) {
+								Icon(
+									imageVector = Icons.Filled.Play,
+									contentDescription = null,
+									tint = MaterialTheme.colorScheme.primary
+								)
+							} else if (isPlayed) {
+								Icon(
+									imageVector = Icons.Outlined.Check,
+									contentDescription = null,
+									tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+								)
+							} else {
+								Text(
+									text = "${index + 1}",
+									style = MaterialTheme.typography.labelLarge,
+									color = MaterialTheme.colorScheme.onSurfaceVariant
+								)
+							}
 						},
 						trailingContent = {
-							Text(stringResource(R.string.info_chapter_number, index + 1))
+							Text(
+								text = chapter.duration.toHoursMinutesSeconds(),
+								style = MaterialTheme.typography.labelMedium,
+								color = MaterialTheme.colorScheme.onSurfaceVariant
+							)
 						}
 					) {
 						Text(
@@ -96,6 +123,8 @@ fun ChapterSheet(
 							style = MaterialTheme.typography.bodyLarge,
 							color = if (isCurrent) {
 								MaterialTheme.colorScheme.primary
+							} else if (isPlayed) {
+								MaterialTheme.colorScheme.onSurfaceVariant
 							} else {
 								MaterialTheme.colorScheme.onSurface
 							}

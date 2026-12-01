@@ -42,6 +42,8 @@ import ncan.skald.domain.playback.AudiobookPlaybackState
 import ncan.skald.domain.playback.chapterIndexAt
 import ncan.skald.domain.playback.mapBookPositionToTrack
 import ncan.skald.domain.playback.mapTrackPositionToBook
+import ncan.skald.domain.playback.nextChapterIndex
+import ncan.skald.domain.playback.previousChapterIndex
 import ncan.skald.domain.repository.AudiobookBook
 import ncan.skald.domain.repository.AudiobookChapterRepository
 import ncan.skald.domain.repository.PlayerStateRepository
@@ -170,7 +172,14 @@ class PlayerRepository(
 				return@collect
 			}
 
-			val positionInTrack = (song.duration * state.progress.toDouble()).coerceAtLeast(ZERO)
+			// The controller knows the exact position inside the current file. Deriving it from the
+			// float progress loses milliseconds, which is enough to land just before a chapter
+			// boundary and make next/previous stick to the current chapter.
+			val positionInTrack = controller
+				?.currentPosition
+				?.takeIf { it >= 0L }
+				?.milliseconds
+				?: (song.duration * state.progress.toDouble()).coerceAtLeast(ZERO)
 			val bookPosition = mapTrackPositionToBook(
 				trackDurations = book.tracks.map { it.duration },
 				trackIndex = trackIndex,
@@ -204,11 +213,27 @@ class PlayerRepository(
 		} ?: return@launch
 
 		controller.seekTo(itemIndex, target.offsetInTrack.inWholeMilliseconds)
+
+		// The progress state of a paused player is not refreshed by the controller, so reflect the
+		// new book position right away instead of waiting for playback to resume.
+		val state = _audiobookState.value
+		_audiobookState.value = state.copy(
+			bookPosition = clamped,
+			chapterIndex = chapterIndexAt(state.chapters, clamped)
+		)
 	}
 
 	fun seekToChapter(chapterIndex: Int) = launch(Dispatchers.Main.immediate) {
 		val chapters = _audiobookState.value.chapters
 		chapters.getOrNull(chapterIndex)?.let { seekToBookPosition(it.start) }
+	}
+
+	/** Seeks to [fraction] (0..1) of the whole book, across file boundaries. */
+	fun seekToBook(fraction: Float) = launch(Dispatchers.Main.immediate) {
+		val duration = _audiobookState.value.bookDuration
+		if (duration <= ZERO) return@launch
+
+		seekToBookPosition(duration * fraction.coerceIn(0f, 1f).toDouble())
 	}
 
 	fun skipBackward() = launch(Dispatchers.Main.immediate) {
@@ -748,10 +773,37 @@ class PlayerRepository(
 	}
 
 	fun next() = launch(Dispatchers.Main.immediate) {
+		// Chapter navigation is book level and does not depend on the queue having a next item
+		// (a single file book has no next media item but does have a next chapter).
+		val state = _audiobookState.value
+		if (state.hasChapters) {
+			val index = nextChapterIndex(state.chapters, state.bookPosition)
+			state.chapters.getOrNull(index)?.let { chapter ->
+				seekToBookPosition(chapter.start)
+				return@launch
+			}
+			// last chapter: nowhere to go
+			return@launch
+		}
+		// books without chapters never jump files
+		if (state.isBook) return@launch
+
 		controller?.seekToNext()
 	}
 
 	fun previous() = launch(Dispatchers.Main.immediate) {
+		val state = _audiobookState.value
+		if (state.hasChapters) {
+			val index = previousChapterIndex(state.chapters, state.bookPosition)
+			state.chapters.getOrNull(index)?.let { chapter ->
+				seekToBookPosition(chapter.start)
+				return@launch
+			}
+			return@launch
+		}
+		// books without chapters never jump files
+		if (state.isBook) return@launch
+
 		controller?.seekToPrevious()
 	}
 

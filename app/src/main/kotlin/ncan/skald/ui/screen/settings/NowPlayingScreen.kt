@@ -158,7 +158,15 @@ fun SettingsNowPlayingScreen() {
 						checked = preferenceManager.nowPlayingSongInfo,
 						onCheckedChange = { preferenceManager.nowPlayingSongInfo = it },
 						content = { Text(stringResource(R.string.option_now_playing_song_info)) },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 2)
+						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 3)
+					)
+					SettingsToggleItem(
+						checked = preferenceManager.nowPlayingAudiobookFileInfo,
+						onCheckedChange = { preferenceManager.nowPlayingAudiobookFileInfo = it },
+						content = {
+							Text(stringResource(R.string.option_now_playing_audiobook_file_info))
+						},
+						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 3)
 					)
 					SettingsChoiceItem(
 						content = { Text(stringResource(R.string.option_now_playing_toolbar_position)) },
@@ -166,7 +174,7 @@ fun SettingsNowPlayingScreen() {
 						selectedChoice = preferenceManager.nowPlayingToolbarPosition,
 						onChoiceSelected = { preferenceManager.nowPlayingToolbarPosition = it },
 						label = { it.label() },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 2)
+						shapes = SegmentedListItemDefaults.segmentedShapes(index = 2, count = 3)
 					)
 				}
 			}

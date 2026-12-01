@@ -27,4 +27,27 @@ data class AudiobookPlaybackState(
 
 	val currentChapter: DomainChapter?
 		get() = chapters.getOrNull(chapterIndex)
+
+	/** Progress through the whole book, used when the book has no chapters. */
+	val bookProgress: Float
+		get() = bookProgressFraction(bookDuration, bookPosition)
+
+	/** Progress through the current chapter, if any. */
+	val chapterProgress: Float
+		get() = currentChapter?.let { chapterProgressFraction(it, bookPosition) } ?: bookProgress
+
+	/**
+	 * Single progress value for compact indicators (mini player, side bar). Chapters are a book's
+	 * navigation unit, so the line follows the chapter; books without chapters use the book.
+	 */
+	val progressFraction: Float
+		get() = if (hasChapters) chapterProgress else bookProgress
+
+	/** Time left in the current chapter, or the whole book when there are no chapters. */
+	val remaining: Duration
+		get() = currentChapter?.let { timeLeftInChapter(it, bookPosition) }
+			?: timeLeftInBook(bookDuration, bookPosition)
+
+	val bookRemaining: Duration
+		get() = timeLeftInBook(bookDuration, bookPosition)
 }

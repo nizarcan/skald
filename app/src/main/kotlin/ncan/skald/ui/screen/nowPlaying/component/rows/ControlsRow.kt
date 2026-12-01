@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.koinInject
+import ncan.skald.playback.PlayerRepository
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.ui.screen.nowPlaying.component.controls.NowPlayingProgressBar
 
@@ -28,6 +31,9 @@ fun NowPlayingControlsRow(
 	onSetSongRating: (Int) -> Unit
 ) {
 	val preferenceManager = koinInject<PreferenceManager>()
+	val player = koinInject<PlayerRepository>()
+	val audiobookState by player.audiobookState.collectAsStateWithLifecycle()
+	val isBook = audiobookState.isBook
 
 	Column(
 		modifier = modifier,
@@ -41,14 +47,20 @@ fun NowPlayingControlsRow(
 				songRating = songRating,
 				onSetSongRating = onSetSongRating
 			)
-			NowPlayingChapterRow()
 			NowPlayingProgressBar()
 			NowPlayingDurationsRow()
-			if (preferenceManager.nowPlayingSongInfo) {
+			// File format details are a music nicety; for books they only show up when the user
+			// asks for them.
+			if (preferenceManager.nowPlayingSongInfo &&
+				(!isBook || preferenceManager.nowPlayingAudiobookFileInfo)
+			) {
 				NowPlayingTechnicalInfoRow()
 			}
 		}
 		Spacer(modifier = Modifier.height(if (isLandscape) 24.dp else 30.dp))
 		NowPlayingButtonsRow()
+		if (isBook) {
+			NowPlayingAudiobookToolsRow()
+		}
 	}
 }

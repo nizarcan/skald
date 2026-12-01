@@ -72,7 +72,8 @@ class ChapterMappingTest {
 	fun nextChapterMovesForwardAndStopsAtTheLastChapter() {
 		assertEquals(1, nextChapterIndex(chapters, 0.seconds))
 		assertEquals(2, nextChapterIndex(chapters, 15.minutes))
-		assertEquals(2, nextChapterIndex(chapters, 35.minutes))
+		// there is no chapter after the last one, so the action does nothing
+		assertEquals(-1, nextChapterIndex(chapters, 35.minutes))
 	}
 
 	@Test
