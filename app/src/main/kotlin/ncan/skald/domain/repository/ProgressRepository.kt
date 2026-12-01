@@ -12,6 +12,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import ncan.skald.database.dao.AlbumDao
+import ncan.skald.database.dao.AudiobookDao
+import ncan.skald.database.mapper.toProgressEntity
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.model.DomainBookProgress
 import kotlin.time.Duration
@@ -27,6 +29,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ProgressRepository(
 	private val albumDao: AlbumDao,
+	private val audiobookDao: AudiobookDao,
 	private val sessionManager: SessionManager
 ) {
 	private val cache = MutableStateFlow<Map<String, DomainBookProgress>>(emptyMap())
@@ -71,8 +74,22 @@ class ProgressRepository(
 		refreshMutex.withLock {
 			cache.value = all.associateBy { it.albumId }
 			applyLastPlayedAt(all)
+			applyProgress(all)
 		}
 		return true
+	}
+
+	/**
+	 * Mirrors server progress into the audiobook progress table used by the book screens.
+	 */
+	suspend fun applyProgress(progressList: List<DomainBookProgress>) {
+		if (progressList.isEmpty()) {
+			audiobookDao.clearProgress()
+			return
+		}
+
+		audiobookDao.upsertProgress(progressList.map { it.toProgressEntity() })
+		audiobookDao.deleteProgressNotIn(progressList.map { it.albumId })
 	}
 
 	/**

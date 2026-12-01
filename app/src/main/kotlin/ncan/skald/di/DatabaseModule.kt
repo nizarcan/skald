@@ -27,6 +27,7 @@ val databaseModule = module {
 	}
 
 	single { get<CacheDatabase>().albumDao() }
+	single { get<CacheDatabase>().audiobookDao() }
 	single { get<CacheDatabase>().artistDao() }
 	single { get<CacheDatabase>().genreDao() }
 	single { get<CacheDatabase>().lyricDao() }

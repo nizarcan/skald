@@ -131,3 +131,40 @@ fun LazyGridScope.header(
 		}
 	}
 }
+
+fun LazyGridScope.header(title: String) {
+	item(span = { GridItemSpan(1) }) {
+		Text(
+			title,
+			style = MaterialTheme.typography.titleMediumEmphasized,
+			fontWeight = FontWeight(600),
+			modifier = Modifier
+				.heightIn(min = 32.dp)
+				.padding(top = 12.dp, start = 16.dp)
+				.semantics { heading() }
+		)
+	}
+}
+
+fun <T : Any> LazyGridScope.horizontalSection(
+	title: String,
+	state: List<T>,
+	itemContent: @Composable LazyItemScope.(T) -> Unit,
+) {
+	if (state.isEmpty()) return
+
+	header(title)
+
+	item(span = { GridItemSpan(maxLineSpan) }) {
+		LazyRow(
+			modifier = Modifier
+				.animateContentSize(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()),
+			horizontalArrangement = Arrangement.spacedBy(12.dp),
+			contentPadding = PaddingValues(horizontal = 16.dp)
+		) {
+			items(state.size) { index ->
+				itemContent(state[index])
+			}
+		}
+	}
+}

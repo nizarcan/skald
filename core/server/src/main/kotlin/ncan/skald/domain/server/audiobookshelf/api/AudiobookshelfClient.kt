@@ -48,6 +48,8 @@ import ncan.skald.domain.server.audiobookshelf.api.dto.AbsMediaProgress
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsPlaySessionRequest
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsPlaySessionResponse
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsProgressUpdateRequest
+import ncan.skald.domain.server.audiobookshelf.api.dto.AbsShelf
+import ncan.skald.domain.server.audiobookshelf.api.dto.AbsSeriesPage
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsPingResponse
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsSearchResponse
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsSessionCloseRequest
@@ -201,6 +203,20 @@ internal class AudiobookshelfClient(
 		getJson("/api/libraries/$libraryId/filterdata") {
 			json.decodeFromString<AbsFilterDataResponse>(it)
 		}
+
+	suspend fun series(
+		libraryId: String,
+		page: Int,
+		limit: Int = 100
+	): AbsSeriesPage = getJson(
+		path = "/api/libraries/$libraryId/series",
+		params = mapOf("page" to page.toString(), "limit" to limit.toString())
+	) { json.decodeFromString<AbsSeriesPage>(it) }
+
+	suspend fun personalized(libraryId: String, limit: Int = 10): List<AbsShelf> = getJson(
+		path = "/api/libraries/$libraryId/personalized",
+		params = mapOf("limit" to limit.toString())
+	) { json.decodeFromString<List<AbsShelf>>(it) }
 
 	suspend fun search(libraryId: String, query: String, limit: Int = 25): AbsSearchResponse =
 		getJson(

@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ncan.skald.designsystem.theme.defaultFont
@@ -25,10 +26,11 @@ import ncan.skald.designsystem.theme.defaultFont
 @Composable
 fun Monogram(
 	modifier: Modifier = Modifier,
-	text: String
+	text: String,
+	size: Dp = 56.dp
 ) {
 	Surface(
-		modifier = modifier.size(56.dp),
+		modifier = modifier.size(size),
 		color = MaterialTheme.colorScheme.secondary,
 		shape = CircleShape
 	) {

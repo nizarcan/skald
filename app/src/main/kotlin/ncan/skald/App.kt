@@ -98,6 +98,13 @@ import ncan.skald.ui.navigation.Screen
 import ncan.skald.ui.screen.album.AlbumListScreen
 import ncan.skald.ui.screen.artist.ArtistDetailScreen
 import ncan.skald.ui.screen.artist.ArtistListScreen
+import ncan.skald.ui.screen.audiobook.AudiobookDownloadsScreen
+import ncan.skald.ui.screen.audiobook.AudiobookHomeScreen
+import ncan.skald.ui.screen.audiobook.AudiobookLibraryScreen
+import ncan.skald.ui.screen.audiobook.AudiobookSearchScreen
+import ncan.skald.ui.screen.audiobook.BookAuthorDetailScreen
+import ncan.skald.ui.screen.audiobook.BookDetailScreen
+import ncan.skald.ui.screen.audiobook.SeriesDetailScreen
 import ncan.skald.ui.screen.chat.ChatScreen
 import ncan.skald.ui.screen.collection.CollectionDetailScreen
 import ncan.skald.ui.screen.genre.GenreDetailScreen
@@ -161,13 +168,13 @@ fun App() {
 	val preferenceManager = koinInject<PreferenceManager>()
 
 	val sessionState by sessionManager.sessionState.collectAsStateWithLifecycle()
-	val backStack = rememberNavBackStack(
-		config, if (sessionState is SessionState.Unauthenticated) {
-			Screen.Login
-		} else {
-			Screen.Library()
-		}
-	)
+	val audiobookMode = sessionManager.audiobooks != null
+	val initialScreen: Screen = when {
+		sessionState is SessionState.Unauthenticated -> Screen.Login
+		audiobookMode -> Screen.AudiobookHome()
+		else -> Screen.Library()
+	}
+	val backStack = rememberNavBackStack(config, initialScreen)
 
 	LaunchedEffect(sessionState) {
 		when (sessionState) {
@@ -178,12 +185,12 @@ fun App() {
 
 			is SessionState.Authenticated if backStack.lastOrNull() == Screen.Login -> {
 				backStack.clear()
-				backStack.add(Screen.Library())
+				backStack.add(if (audiobookMode) Screen.AudiobookHome() else Screen.Library())
 			}
 
 			is SessionState.Restoring if backStack.lastOrNull() == Screen.Login -> {
 				backStack.clear()
-				backStack.add(Screen.Library())
+				backStack.add(if (audiobookMode) Screen.AudiobookHome() else Screen.Library())
 			}
 			else -> {}
 		}
@@ -375,6 +382,29 @@ private fun entryProvider(
 
 		entry<Screen.RadioList>(metadata = navtabMetadata) { key ->
 			RadioListScreen(key.nested)
+		}
+
+		// audiobook shell
+		entry<Screen.AudiobookHome>(metadata = navtabMetadata) {
+			AudiobookHomeScreen()
+		}
+		entry<Screen.AudiobookLibrary>(metadata = navtabMetadata) {
+			AudiobookLibraryScreen()
+		}
+		entry<Screen.AudiobookDownloads>(metadata = navtabMetadata) {
+			AudiobookDownloadsScreen()
+		}
+		entry<Screen.BookDetail> { key ->
+			BookDetailScreen(key.albumId)
+		}
+		entry<Screen.SeriesDetail> { key ->
+			SeriesDetailScreen(key.seriesId)
+		}
+		entry<Screen.BookAuthorDetail> { key ->
+			BookAuthorDetailScreen(key.authorId)
+		}
+		entry<Screen.AudiobookSearch>(metadata = navtabMetadata) {
+			AudiobookSearchScreen()
 		}
 
 		// misc

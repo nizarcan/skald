@@ -108,5 +108,6 @@ internal data class AbsFileMetadata(
 internal data class AbsSeriesRef(
 	val id: String? = null,
 	val name: String? = null,
-	val sequence: String? = null
+	val sequence: String? = null,
+	val description: String? = null
 )

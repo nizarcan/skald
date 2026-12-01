@@ -21,11 +21,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import org.koin.compose.koinInject
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import org.koin.compose.viewmodel.koinViewModel
 import ncan.skald.R
 import ncan.skald.di.LocalNavStack
+import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.model.settings.NavbarConfig
 import ncan.skald.domain.model.settings.NavbarTab
 import ncan.skald.icons.Icons
@@ -74,8 +76,10 @@ private fun Actions(
 	navConfig: NavbarConfig?,
 ) {
 	val backStack = LocalNavStack.current
+	val sessionManager = koinInject<SessionManager>()
+	val isAudiobookServer = sessionManager.audiobooks != null
 
-	val isSearchEnabled = navConfig?.tabs?.any {
+	val isSearchEnabled = !isAudiobookServer && navConfig?.tabs?.any {
 		it.id == NavbarTab.Id.SEARCH && it.visible
 	} == true
 
@@ -85,7 +89,11 @@ private fun Actions(
 		TooltipBox(stringResource(R.string.title_search)) {
 			IconButton(
 				onClick = dropUnlessResumed {
-					backStack.add(Screen.Search(nested = true))
+					if (isAudiobookServer) {
+						backStack.add(Screen.AudiobookSearch(nested = true))
+					} else {
+						backStack.add(Screen.Search(nested = true))
+					}
 				}
 			) {
 				Icon(
