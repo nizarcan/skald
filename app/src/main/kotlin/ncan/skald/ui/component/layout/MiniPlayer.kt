@@ -29,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -42,6 +43,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +64,7 @@ import ncan.skald.icons.filled.SkipNext
 import ncan.skald.ui.navigation.Screen
 import ncan.skald.ui.util.appendArtists
 import ncan.skald.ui.util.playPauseIconPainter
+import ncan.skald.util.toHoursMinutesSeconds
 
 object MiniPlayerDefaults {
 	val DetachedContainerShadowRadius = 10.dp
@@ -133,11 +137,19 @@ fun MiniPlayer(
 
 	val player = koinInject<PlayerRepository>()
 	val playerState by player.uiState.collectAsStateWithLifecycle()
+	val audiobookState by player.audiobookState.collectAsStateWithLifecycle()
 	val song = playerState.currentSong
+	val isBook = audiobookState.isBook
 	val isInteractive = enabled && song != null
 
 	val preferenceManager = koinInject<PreferenceManager>()
 	val isDetached = preferenceManager.miniPlayerStyle == MiniPlayerStyle.Detached
+
+	val progress = if (isBook) audiobookState.progressFraction else playerState.progress
+	val skipBackDescription = stringResource(
+		R.string.action_skip_back,
+		preferenceManager.skipBackSeconds
+	)
 
 	val containerShadowRadius = if (isDetached)
 		MiniPlayerDefaults.DetachedContainerShadowRadius
@@ -189,7 +201,7 @@ fun MiniPlayer(
 				LineProgressBar(
 					modifier = Modifier.align(alignment),
 					contentAlignment = alignment,
-					progress = playerState.progress,
+					progress = progress,
 					enabled = isInteractive
 				)
 			}
@@ -197,7 +209,7 @@ fun MiniPlayer(
 			MiniPlayerProgressStyle.Overlay -> {
 				OverlayProgressBar(
 					modifier = Modifier.matchParentSize(),
-					progress = playerState.progress
+					progress = progress
 				)
 			}
 
@@ -240,6 +252,31 @@ fun MiniPlayer(
 			}
 
 			Column(modifier = Modifier.weight(1f)) {
+				if (isBook) {
+					MarqueeText(
+						text = audiobookState.currentChapter?.title
+							?: song?.albumTitle
+							?: song?.title.orEmpty(),
+						style = MaterialTheme.typography.bodyMedium
+					)
+					val bookTitle = song?.albumTitle ?: song?.title.orEmpty()
+					val remaining = audiobookState.remaining.toHoursMinutesSeconds()
+					MarqueeText(
+						text = if (audiobookState.hasChapters) {
+							stringResource(
+								R.string.audiobook_mini_chapter_subtitle,
+								remaining,
+								bookTitle
+							)
+						} else {
+							stringResource(R.string.audiobook_mini_book_left, remaining)
+						},
+						style = MaterialTheme.typography.bodyMedium.copy(
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					)
+					return@Column
+				}
 				song?.title?.let { title ->
 					MarqueeText(
 						text = title,
@@ -265,6 +302,22 @@ fun MiniPlayer(
 				horizontalArrangement = Arrangement.spacedBy(interButtonSpacing),
 				verticalAlignment = Alignment.CenterVertically
 			) {
+				if (isBook) {
+					IconButton(
+						onClick = player::skipBackward,
+						enabled = isInteractive,
+						colors = MiniPlayerDefaults.buttonColors()
+					) {
+						Text(
+							text = "-${preferenceManager.skipBackSeconds}s",
+							style = MaterialTheme.typography.labelLarge,
+							color = MaterialTheme.colorScheme.onSurface,
+							modifier = Modifier.semantics {
+								stateDescription = skipBackDescription
+							}
+						)
+					}
+				}
 				IconButton(
 					onClick = player::togglePlay,
 					enabled = isInteractive,
@@ -282,16 +335,18 @@ fun MiniPlayer(
 						modifier = Modifier.size(buttonIconSize)
 					)
 				}
-				IconButton(
-					onClick = player::next,
-					enabled = isInteractive,
-					colors = MiniPlayerDefaults.buttonColors()
-				) {
-					Icon(
-						imageVector = Icons.Filled.SkipNext,
-						contentDescription = stringResource(R.string.action_next_song),
-						modifier = Modifier.size(buttonIconSize)
-					)
+				if (!isBook) {
+					IconButton(
+						onClick = player::next,
+						enabled = isInteractive,
+						colors = MiniPlayerDefaults.buttonColors()
+					) {
+						Icon(
+							imageVector = Icons.Filled.SkipNext,
+							contentDescription = stringResource(R.string.action_next_song),
+							modifier = Modifier.size(buttonIconSize)
+						)
+					}
 				}
 			}
 		}

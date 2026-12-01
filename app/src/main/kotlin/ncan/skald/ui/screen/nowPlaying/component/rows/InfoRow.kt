@@ -31,6 +31,8 @@ import org.koin.compose.koinInject
 import ncan.skald.R
 import ncan.skald.di.LocalNavStack
 import ncan.skald.domain.model.DomainExplicitStatus
+import ncan.skald.domain.model.DomainSong
+import ncan.skald.domain.playback.AudiobookPlaybackState
 import ncan.skald.playback.PlayerRepository
 import ncan.skald.ui.component.common.MarqueeText
 import ncan.skald.ui.component.common.SmallRatingRow
@@ -47,9 +49,19 @@ fun NowPlayingInfoRow(
 	songRating: Int,
 	onSetSongRating: (Int) -> Unit
 ) {
-	val backStack = LocalNavStack.current
 	val player = koinInject<PlayerRepository>()
 	val playerState by player.uiState.collectAsStateWithLifecycle()
+	val audiobookState by player.audiobookState.collectAsStateWithLifecycle()
+
+	if (audiobookState.isBook) {
+		NowPlayingAudiobookInfoRow(
+			song = playerState.currentSong,
+			audiobookState = audiobookState
+		)
+		return
+	}
+
+	val backStack = LocalNavStack.current
 	val song = playerState.currentSong
 	Row(
 		modifier = Modifier
@@ -146,6 +158,73 @@ fun NowPlayingInfoRow(
 			NowPlayingMoreButton(
 				songRating = songRating,
 				onSetSongRating = onSetSongRating
+			)
+		}
+	}
+}
+
+/**
+ * Audiobook info row: the current chapter is the title, the book and author are the subtitle.
+ * Ratings and the star are music concepts and are not shown; the only action is the more menu.
+ */
+@Composable
+private fun NowPlayingAudiobookInfoRow(
+	song: DomainSong?,
+	audiobookState: AudiobookPlaybackState
+) {
+	val backStack = LocalNavStack.current
+	val bookTitle = song?.albumTitle ?: song?.title.orEmpty()
+	val title = audiobookState.currentChapter?.title ?: bookTitle
+
+	Row(
+		modifier = Modifier
+			.padding(horizontal = 16.dp)
+			.padding(bottom = 6.dp),
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(8.dp)
+	) {
+		Column(modifier = Modifier.weight(1f)) {
+			AnimatedContent(
+				targetState = title,
+				transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) }
+			) { currentTitle ->
+				MarqueeText(
+					text = buildAnnotatedString { append(currentTitle) },
+					modifier = Modifier.clickable(
+						enabled = song?.albumId != null,
+						onClick = dropUnlessResumed {
+							song?.albumId?.let { albumId ->
+								backStack.remove(Screen.NowPlaying)
+								backStack.add(Screen.BookDetail(albumId))
+							}
+						}
+					),
+					style = MaterialTheme.typography.bodyLarge
+						.copy(
+							fontSize = MaterialTheme.typography.bodyLarge.fontSize * 1.1
+						),
+				)
+			}
+			MarqueeText(
+				text = buildAnnotatedString {
+					append(bookTitle)
+					val author = song?.artistName
+					if (!author.isNullOrBlank()) {
+						append(" · ")
+						append(author)
+					}
+				},
+				style = MaterialTheme.typography.bodyMedium
+					.copy(
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						fontSize = MaterialTheme.typography.bodyMedium.fontSize * 1.1
+					),
+			)
+		}
+		Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+			NowPlayingMoreButton(
+				songRating = 0,
+				onSetSongRating = {}
 			)
 		}
 	}

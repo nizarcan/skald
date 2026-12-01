@@ -547,7 +547,10 @@ class ExoStateHolder(
 					delegate = exoPlayer,
 					controls = requireNotNull(chapterControls) {
 						"chapter controls must exist before the media session"
-					}
+					},
+					// Captured when the session is built; this must become dynamic once account
+					// switching lands.
+					isBook = sessionManager.progress != null
 				)
 
 				mediaSession = MediaLibraryService.MediaLibrarySession.Builder(

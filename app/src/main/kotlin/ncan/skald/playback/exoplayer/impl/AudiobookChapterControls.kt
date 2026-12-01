@@ -115,6 +115,12 @@ class AudiobookChapterControls(
 		book?.takeIf { usesChapterNavigation(isBook, it.chapters) }
 
 	/**
+	 * Whether the active server is an audiobook server right now. Unlike the value captured when
+	 * the media session was built, this follows account changes.
+	 */
+	fun isLiveBook(): Boolean = isBook
+
+	/**
 	 * Jumps to the next chapter. Returns false when the current item is not a chaptered book, in
 	 * which case the caller should use the regular next navigation.
 	 */

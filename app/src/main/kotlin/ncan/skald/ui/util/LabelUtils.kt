@@ -38,8 +38,23 @@ import ncan.skald.domain.model.settings.Theme
 import ncan.skald.domain.model.settings.ThemeMode
 import ncan.skald.domain.model.settings.ToolbarPosition
 import kotlin.math.max
+import kotlin.math.round
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+
+/**
+ * Formats a playback speed for a compact label, e.g. 1f -> "1×", 1.2f -> "1.2×".
+ */
+fun formatPlaybackSpeed(speed: Float): String {
+	val rounded = round(speed * 100f) / 100f
+	val number = if (rounded == rounded.toInt().toFloat()) {
+		rounded.toInt().toString()
+	} else {
+		rounded.toString()
+	}
+
+	return "${number}×"
+}
 
 @Composable
 fun Duration.label(): String {

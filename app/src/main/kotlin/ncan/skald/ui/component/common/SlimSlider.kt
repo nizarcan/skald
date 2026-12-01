@@ -35,7 +35,8 @@ fun SlimSlider(
 	state: SliderState,
 	onValueChange: (Float) -> Unit,
 	modifier: Modifier = Modifier,
-	enabled: Boolean = true
+	enabled: Boolean = true,
+	onValueChangeFinished: (() -> Unit)? = null
 ) {
 	var sliderWidth by remember { mutableFloatStateOf(0f) }
 
@@ -51,11 +52,15 @@ fun SlimSlider(
 					if (sliderWidth > 0 && enabled) {
 						val newValue = (offset.x / sliderWidth).coerceIn(0f, 1f)
 						onValueChange(newValue)
+						onValueChangeFinished?.invoke()
 					}
 				}
 			}
 			.pointerInput(sliderWidth) {
-				detectDragGestures { change, _ ->
+				detectDragGestures(
+					onDragEnd = { onValueChangeFinished?.invoke() },
+					onDragCancel = { onValueChangeFinished?.invoke() }
+				) { change, _ ->
 					if (sliderWidth > 0 && enabled) {
 						val newValue = (change.position.x / sliderWidth).coerceIn(0f, 1f)
 						onValueChange(newValue)

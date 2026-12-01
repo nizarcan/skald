@@ -68,7 +68,9 @@ fun RootBottomBar(
 
 	val player = koinInject<PlayerRepository>()
 	val playerState by player.uiState.collectAsStateWithLifecycle()
+	val audiobookState by player.audiobookState.collectAsStateWithLifecycle()
 	val hasSong = playerState.currentSong != null
+	val isBook = audiobookState.isBook
 
 	val backStack = LocalNavStack.current
 
@@ -93,16 +95,32 @@ fun RootBottomBar(
 				}
 		) {
 			Swiper(
-				onSwipeLeft = { if (hasSong) player.previous() },
-				onSwipeRight = { if (hasSong) player.next() },
+				onSwipeLeft = {
+					if (hasSong) {
+						if (isBook) player.skipBackward() else player.previous()
+					}
+				},
+				onSwipeRight = {
+					if (hasSong) {
+						if (isBook) player.skipForward() else player.next()
+					}
+				},
 				onSwipeUp = dropUnlessResumed {
 					if (Screen.NowPlaying !in backStack) {
 						backStack.add(Screen.NowPlaying)
 					}
 				},
 				onSwipeDown = { player.clearQueue() },
-				swipeLeftAccessibilityLabel = stringResource(R.string.action_previous_song),
-				swipeRightAccessibilityLabel = stringResource(R.string.action_next_song),
+				swipeLeftAccessibilityLabel = if (isBook) {
+					stringResource(R.string.action_skip_back, preferenceManager.skipBackSeconds)
+				} else {
+					stringResource(R.string.action_previous_song)
+				},
+				swipeRightAccessibilityLabel = if (isBook) {
+					stringResource(R.string.action_skip_forward, preferenceManager.skipForwardSeconds)
+				} else {
+					stringResource(R.string.action_next_song)
+				},
 				enabled = !scrolled
 			) {
 				MiniPlayer(enabled = !scrolled)

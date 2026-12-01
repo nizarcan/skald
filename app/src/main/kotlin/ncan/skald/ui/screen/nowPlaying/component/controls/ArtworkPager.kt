@@ -37,6 +37,26 @@ fun NowPlayingArtworkPager(
 	val preferenceManager = koinInject<PreferenceManager>()
 	val player = koinInject<PlayerRepository>()
 	val playerState by player.uiState.collectAsStateWithLifecycle()
+	val audiobookState by player.audiobookState.collectAsStateWithLifecycle()
+
+	// A book is one piece of content: there is nothing to swipe to. Showing a single static cover
+	// also keeps the pager from seeking to another file when the user drags the artwork.
+	if (audiobookState.isBook) {
+		val song = playerState.activeQueue.getOrNull(playerState.activeIndex)
+		Box(
+			modifier = modifier,
+			contentAlignment = Alignment.Center
+		) {
+			if (song != null) {
+				NowPlayingArtwork(
+					song = song,
+					isLandscape = isLandscape,
+					onClick = null
+				)
+			}
+		}
+		return
+	}
 
 	val pagerState = rememberPagerState(
 		initialPage = playerState.activeIndex.coerceAtLeast(0),

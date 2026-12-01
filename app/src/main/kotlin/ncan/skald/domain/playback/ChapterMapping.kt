@@ -52,13 +52,15 @@ fun previousChapterIndex(
 }
 
 /**
- * Chapter to jump to for the "next chapter" action, clamped to the last chapter.
+ * Chapter to jump to for the "next chapter" action, or -1 when already on the last chapter (there
+ * is nowhere to go, so the action is a no-op instead of restarting the last chapter).
  */
 fun nextChapterIndex(chapters: List<DomainChapter>, position: Duration): Int {
 	val current = chapterIndexAt(chapters, position)
 	if (current < 0) return -1
+	if (current >= chapters.lastIndex) return -1
 
-	return (current + 1).coerceAtMost(chapters.lastIndex)
+	return current + 1
 }
 
 /**

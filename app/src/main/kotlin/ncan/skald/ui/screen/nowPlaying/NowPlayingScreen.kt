@@ -73,6 +73,7 @@ fun NowPlayingScreen() {
 		|| currentScreen is Screen.SongDetailSheet
 
 	val playerState by player.uiState.collectAsStateWithLifecycle()
+	val audiobookState by player.audiobookState.collectAsStateWithLifecycle()
 	val song = playerState.currentSong
 
 	val viewModel = koinViewModel<NowPlayingViewModel> { parametersOf(player) }
@@ -112,18 +113,20 @@ fun NowPlayingScreen() {
 					)
 				},
 				actions = {
-					SheetActionButton(
-						icon = Icons.Outlined.Lyrics,
-						contentDescription = stringResource(R.string.action_lyrics),
-						onClick = dropUnlessResumed { backStack.add(Screen.Lyrics) },
-						isStartRounded = true
-					)
-					SheetActionButton(
-						icon = Icons.Outlined.List,
-						contentDescription = stringResource(R.string.action_queue),
-						onClick = dropUnlessResumed { backStack.add(Screen.Queue) },
-						isEndRounded = true
-					)
+					if (!audiobookState.isBook) {
+						SheetActionButton(
+							icon = Icons.Outlined.Lyrics,
+							contentDescription = stringResource(R.string.action_lyrics),
+							onClick = dropUnlessResumed { backStack.add(Screen.Lyrics) },
+							isStartRounded = true
+						)
+						SheetActionButton(
+							icon = Icons.Outlined.List,
+							contentDescription = stringResource(R.string.action_queue),
+							onClick = dropUnlessResumed { backStack.add(Screen.Queue) },
+							isEndRounded = true
+						)
+					}
 				}
 			)
 		}

@@ -6,10 +6,27 @@
 
 package ncan.skald.ui.screen.nowPlaying.component.controls
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,7 +46,10 @@ import ncan.skald.designsystem.theme.SkaldTheme
 import ncan.skald.di.LocalNavStack
 import ncan.skald.domain.model.DomainPlaylist
 import ncan.skald.icons.Icons
+import ncan.skald.icons.outlined.Bedtime
+import ncan.skald.icons.outlined.LibraryBooks
 import ncan.skald.icons.outlined.MoreHoriz
+import ncan.skald.icons.outlined.Speed
 import ncan.skald.playback.PlayerRepository
 import ncan.skald.ui.component.dialog.ShareSheet
 import ncan.skald.ui.component.sheet.SleepTimerSheet
@@ -45,12 +66,14 @@ fun NowPlayingMoreButton(
 	val backStack = LocalNavStack.current
 	val player = koinInject<PlayerRepository>()
 	val playerState by player.uiState.collectAsStateWithLifecycle()
+	val audiobookState by player.audiobookState.collectAsStateWithLifecycle()
 	val song = playerState.currentSong
 	var expanded by remember { mutableStateOf(false) }
 	var sleepTimerSheetShown by rememberSaveable { mutableStateOf(false) }
 	var playlistDialogShown by rememberSaveable { mutableStateOf(false) }
 	var shareId by remember { mutableStateOf<String?>(null) }
 	val colorScheme = rememberColorSchemeFromCoverArt(song?.coverArtId)
+	val isBook = audiobookState.isBook
 
 	IconButton(
 		onClick = {
@@ -64,6 +87,42 @@ fun NowPlayingMoreButton(
 			imageVector = Icons.Outlined.MoreHoriz,
 			contentDescription = stringResource(R.string.action_more)
 		)
+	}
+
+	if (isBook) {
+		// Books have no playlists, lyrics, album or share targets: only the book itself, the sleep
+		// timer and playback speed make sense here.
+		if (expanded && song != null) {
+			SkaldTheme(colorScheme) {
+				AudiobookMoreSheet(
+					onDismissRequest = { expanded = false },
+					onGoToBook = dropUnlessResumed {
+						expanded = false
+						val albumId = song.albumId ?: return@dropUnlessResumed
+						backStack.remove(Screen.NowPlaying)
+						backStack.add(Screen.BookDetail(albumId))
+					},
+					onSleepTimer = {
+						expanded = false
+						sleepTimerSheetShown = true
+					},
+					onPlaybackSpeed = {
+						expanded = false
+						backStack.add(Screen.PlaybackSpeed)
+					}
+				)
+			}
+		}
+
+		if (sleepTimerSheetShown) {
+			SkaldTheme(colorScheme) {
+				SleepTimerSheet(
+					onDismissRequest = { sleepTimerSheetShown = false }
+				)
+			}
+		}
+
+		return
 	}
 
 	if (expanded && song != null) {
@@ -133,5 +192,63 @@ fun NowPlayingMoreButton(
 			id = shareId,
 			onDismissRequest = { shareId = null }
 		)
+	}
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AudiobookMoreSheet(
+	onDismissRequest: () -> Unit,
+	onGoToBook: () -> Unit,
+	onSleepTimer: () -> Unit,
+	onPlaybackSpeed: () -> Unit
+) {
+	val colors = ListItemDefaults.colors(
+		containerColor = Color.Transparent,
+		trailingIconColor = MaterialTheme.colorScheme.onSurface,
+		headlineColor = MaterialTheme.colorScheme.onSurface
+	)
+	val contentPadding = PaddingValues(horizontal = 16.dp)
+
+	ModalBottomSheet(
+		onDismissRequest = onDismissRequest,
+		dragHandle = null,
+		containerColor = MaterialTheme.colorScheme.surface,
+		sheetState = rememberBottomSheetState(
+			initialValue = SheetValue.Hidden,
+			enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+		),
+		contentWindowInsets = {
+			BottomSheetDefaults.modalWindowInsets.add(
+				WindowInsets(left = 8.dp, right = 8.dp)
+			)
+		}
+	) {
+		Spacer(Modifier.height(16.dp))
+		HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+
+		Column(Modifier.padding(bottom = 16.dp)) {
+			ListItem(
+				content = { Text(stringResource(R.string.audiobook_go_to_book)) },
+				leadingContent = { Icon(Icons.Outlined.LibraryBooks, null) },
+				onClick = onGoToBook,
+				colors = colors,
+				contentPadding = contentPadding
+			)
+			ListItem(
+				content = { Text(stringResource(R.string.action_sleep_timer)) },
+				leadingContent = { Icon(Icons.Outlined.Bedtime, null) },
+				onClick = onSleepTimer,
+				colors = colors,
+				contentPadding = contentPadding
+			)
+			ListItem(
+				content = { Text(stringResource(R.string.option_playback_speed)) },
+				leadingContent = { Icon(Icons.Outlined.Speed, null) },
+				onClick = dropUnlessResumed { onPlaybackSpeed() },
+				colors = colors,
+				contentPadding = contentPadding
+			)
+		}
 	}
 }

@@ -19,9 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.koinInject
+import ncan.skald.R
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.playback.PlayerRepository
 import ncan.skald.util.toHoursMinutesSeconds
@@ -32,7 +34,7 @@ fun NowPlayingDurationsRow() {
 	val preferenceManager = koinInject<PreferenceManager>()
 	val player = koinInject<PlayerRepository>()
 	val playerState by player.uiState.collectAsStateWithLifecycle()
-	val duration = playerState.currentSong?.duration
+	val audiobookState by player.audiobookState.collectAsStateWithLifecycle()
 	val style = MaterialTheme.typography.bodyMedium
 		.copy(
 			shadow = Shadow(
@@ -42,6 +44,39 @@ fun NowPlayingDurationsRow() {
 			)
 		)
 	val color = MaterialTheme.colorScheme.onSurfaceVariant
+
+	// Books show both book elapsed and book remaining, with the chapter in the middle. The
+	// music time-remaining toggle has no meaning when both ends are already shown.
+	if (audiobookState.isBook) {
+		Row(Modifier.padding(horizontal = 16.dp)) {
+			Text(
+				text = audiobookState.bookPosition.toHoursMinutesSeconds(),
+				color = color,
+				style = style
+			)
+			Spacer(Modifier.weight(1f))
+			if (audiobookState.hasChapters) {
+				Text(
+					text = stringResource(
+						R.string.audiobook_chapter_short,
+						audiobookState.chapterIndex + 1,
+						audiobookState.chapters.size
+					),
+					color = color,
+					style = style
+				)
+				Spacer(Modifier.weight(1f))
+			}
+			Text(
+				text = "-${audiobookState.bookRemaining.toHoursMinutesSeconds()}",
+				color = color,
+				style = style
+			)
+		}
+		return
+	}
+
+	val duration = playerState.currentSong?.duration
 	Row(Modifier.padding(horizontal = 16.dp)) {
 		when {
 			duration == kotlin.time.Duration.ZERO -> {
