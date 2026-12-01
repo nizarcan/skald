@@ -11,13 +11,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -100,7 +101,8 @@ fun ArtGridItem(
 	coverVersion: String? = null,
 	title: String,
 	subtitle: String? = null,
-	playCount: Int? = null
+	playCount: Int? = null,
+	overlay: (@Composable BoxScope.() -> Unit)? = null
 ) {
 	val interactionSource = remember { MutableInteractionSource() }
 	Column(
@@ -117,13 +119,16 @@ fun ArtGridItem(
 			}
 			.then(modifier)
 	) {
-		CoverArt(
-			coverArtId = coverArtId,
-			coverVersion = coverVersion,
-			contentDescription = title,
-			modifier = Modifier.fillMaxWidth(),
-			interactionSource = interactionSource
-		)
+		Box {
+			CoverArt(
+				coverArtId = coverArtId,
+				coverVersion = coverVersion,
+				contentDescription = title,
+				modifier = Modifier.fillMaxWidth(),
+				interactionSource = interactionSource
+			)
+			overlay?.invoke(this)
+		}
 		Text(
 			text = title,
 			style = MaterialTheme.typography.titleSmallEmphasized,

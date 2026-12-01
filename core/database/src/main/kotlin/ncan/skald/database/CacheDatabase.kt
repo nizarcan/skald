@@ -14,6 +14,7 @@ import androidx.room3.RewriteQueriesToDropUnusedColumns
 import androidx.room3.RoomDatabase
 import androidx.room3.paging.PagingSourceDaoReturnTypeConverter
 import ncan.skald.database.dao.AlbumDao
+import ncan.skald.database.dao.AudiobookDao
 import ncan.skald.database.dao.ArtistDao
 import ncan.skald.database.dao.DownloadDao
 import ncan.skald.database.dao.GenreDao
@@ -24,6 +25,10 @@ import ncan.skald.database.dao.SongDao
 import ncan.skald.database.dao.SyncActionDao
 import ncan.skald.database.entity.AlbumEntity
 import ncan.skald.database.entity.ArtistEntity
+import ncan.skald.database.entity.BookMetadataEntity
+import ncan.skald.database.entity.BookProgressEntity
+import ncan.skald.database.entity.BookSeriesCrossRef
+import ncan.skald.database.entity.SeriesEntity
 import ncan.skald.database.entity.DownloadEntity
 import ncan.skald.database.entity.GenreEntity
 import ncan.skald.database.entity.LyricEntity
@@ -34,7 +39,7 @@ import ncan.skald.database.entity.SongEntity
 import ncan.skald.database.entity.SyncActionEntity
 
 @Database(
-	version = 29,
+	version = 30,
 	entities = [
 		AlbumEntity::class,
 		ArtistEntity::class,
@@ -45,14 +50,19 @@ import ncan.skald.database.entity.SyncActionEntity
 		PlaylistSongCrossRef::class,
 		RadioEntity::class,
 		SongEntity::class,
-		SyncActionEntity::class
+		SyncActionEntity::class,
+		BookMetadataEntity::class,
+		SeriesEntity::class,
+		BookSeriesCrossRef::class,
+		BookProgressEntity::class
 	],
 	autoMigrations = [
 		AutoMigration(from = 24, to = 25),
 		AutoMigration(from = 25, to = 26),
 		AutoMigration(from = 26, to = 27),
 		AutoMigration(from = 27, to = 28),
-		AutoMigration(from = 28, to = 29)
+		AutoMigration(from = 28, to = 29),
+		AutoMigration(from = 29, to = 30)
 	]
 )
 @ColumnTypeConverters(Converters::class)
@@ -60,6 +70,7 @@ import ncan.skald.database.entity.SyncActionEntity
 @RewriteQueriesToDropUnusedColumns
 abstract class CacheDatabase : RoomDatabase() {
 	abstract fun albumDao(): AlbumDao
+	abstract fun audiobookDao(): AudiobookDao
 	abstract fun artistDao(): ArtistDao
 	abstract fun downloadDao(): DownloadDao
 	abstract fun genreDao(): GenreDao

@@ -76,6 +76,49 @@ sealed interface Screen : NavKey {
 		val nested: Boolean = false
 	) : Screen
 
+	// audiobook shell
+	@Immutable
+	@Serializable
+	data class AudiobookHome(
+		val nested: Boolean = false
+	) : Screen
+
+	@Immutable
+	@Serializable
+	data class AudiobookLibrary(
+		val nested: Boolean = false
+	) : Screen
+
+	@Immutable
+	@Serializable
+	data class AudiobookDownloads(
+		val nested: Boolean = false
+	) : Screen
+
+	@Immutable
+	@Serializable
+	data class BookDetail(
+		val albumId: String
+	) : Screen
+
+	@Immutable
+	@Serializable
+	data class SeriesDetail(
+		val seriesId: String
+	) : Screen
+
+	@Immutable
+	@Serializable
+	data class BookAuthorDetail(
+		val authorId: String
+	) : Screen
+
+	@Immutable
+	@Serializable
+	data class AudiobookSearch(
+		val nested: Boolean = false
+	) : Screen
+
 	// misc
 	@Immutable
 	@Serializable

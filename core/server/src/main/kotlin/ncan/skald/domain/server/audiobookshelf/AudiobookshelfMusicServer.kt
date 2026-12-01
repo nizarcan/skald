@@ -30,9 +30,15 @@ import ncan.skald.domain.model.DomainPlaylist
 import ncan.skald.domain.model.DomainSearchResult
 import ncan.skald.domain.model.DomainSong
 import ncan.skald.domain.model.DomainUser
+import ncan.skald.domain.model.audiobook.DomainAudiobookLibrary
+import ncan.skald.domain.model.audiobook.DomainAudiobookSearchResult
+import ncan.skald.domain.model.audiobook.DomainAudiobookShelf
+import ncan.skald.domain.model.audiobook.DomainBookAuthor
+import ncan.skald.domain.model.audiobook.DomainSeries
 import ncan.skald.domain.model.ListeningDeviceInfo
 import ncan.skald.domain.model.ListeningSession
 import ncan.skald.domain.model.ServerLyrics
+import ncan.skald.domain.server.AudiobookServer
 import ncan.skald.domain.server.MusicServer
 import ncan.skald.domain.server.ProgressServer
 import ncan.skald.domain.server.ServerCredentials
@@ -51,6 +57,7 @@ import ncan.skald.domain.server.audiobookshelf.mapper.authorImageUrl
 import ncan.skald.domain.server.audiobookshelf.mapper.toDomainAlbum
 import ncan.skald.domain.server.audiobookshelf.mapper.toDomainArtist
 import ncan.skald.domain.server.audiobookshelf.mapper.toDomainProgress
+import ncan.skald.domain.server.audiobookshelf.mapper.toDomainBook
 import ncan.skald.domain.server.audiobookshelf.mapper.toDomainSongs
 import kotlin.time.Duration
 import kotlin.time.Instant
@@ -66,7 +73,7 @@ class AudiobookshelfMusicServer(
 	baseUrl: String,
 	engine: HttpClientEngine,
 	credentials: ServerCredentials.Audiobookshelf
-) : MusicServer, ProgressServer {
+) : MusicServer, ProgressServer, AudiobookServer {
 	private val baseUrl = baseUrl.trimEnd('/')
 
 	/**
@@ -444,6 +451,107 @@ class AudiobookshelfMusicServer(
 
 	private fun Duration.toSeconds(): Double = inWholeMilliseconds / 1000.0
 
+	override suspend fun getLibraries(): List<DomainAudiobookLibrary> =
+		client.libraries().mapNotNull { library ->
+			val id = library.id ?: return@mapNotNull null
+			DomainAudiobookLibrary(
+				id = id,
+				name = library.name.orEmpty(),
+				mediaType = library.mediaType.orEmpty()
+			)
+		}
+
+	override suspend fun getSeries(): List<DomainSeries> {
+		val libraryId = bookLibraries().firstOrNull()?.id ?: return emptyList()
+		val result = mutableListOf<DomainSeries>()
+		var page = 0
+
+		while (true) {
+			val pageResult = client.series(libraryId, page, SERIES_PAGE_SIZE)
+			if (pageResult.results.isEmpty()) break
+
+			result += pageResult.results.mapNotNull { series ->
+				val seriesId = series.id ?: return@mapNotNull null
+				DomainSeries(
+					id = seriesId,
+					name = series.name.orEmpty(),
+					description = series.description,
+					books = series.books.mapNotNull { it.toDomainAlbum().toDomainBook() }
+				)
+			}
+
+			if (pageResult.results.size < SERIES_PAGE_SIZE) break
+			page++
+		}
+
+		return result
+	}
+
+	override suspend fun getPersonalizedShelves(): List<DomainAudiobookShelf> {
+		val libraryId = bookLibraries().firstOrNull()?.id ?: return emptyList()
+
+		return client.personalized(libraryId, limit = PERSONALIZED_SHELF_LIMIT)
+			.filter { it.type == "book" }
+			.mapNotNull { shelf ->
+				val shelfId = shelf.id ?: return@mapNotNull null
+				DomainAudiobookShelf(
+					id = shelfId,
+					label = shelf.label ?: shelfId,
+					type = shelf.type ?: "book",
+					albumIds = shelf.entities.mapNotNull { it.id }
+				)
+			}
+	}
+
+	override suspend fun searchAudiobooks(query: String): DomainAudiobookSearchResult {
+		if (query.isBlank()) return DomainAudiobookSearchResult()
+
+		val libraryId = bookLibraries().firstOrNull()?.id ?: return DomainAudiobookSearchResult()
+		val result = client.search(libraryId, query, limit = SEARCH_LIMIT)
+
+		return DomainAudiobookSearchResult(
+			albumIds = result.book.mapNotNull { it.libraryItem?.id },
+			authors = result.authors.mapNotNull { author ->
+				val authorId = author.id ?: return@mapNotNull null
+				DomainBookAuthor(id = authorId, name = author.name.orEmpty())
+			},
+			series = result.series.mapNotNull { item ->
+				val series = item.series ?: return@mapNotNull null
+				val seriesId = series.id ?: return@mapNotNull null
+				DomainSeries(
+					id = seriesId,
+					name = series.name.orEmpty(),
+					description = series.description
+				)
+			},
+			narrators = result.narrators.mapNotNull { it.name?.takeIf(String::isNotBlank) }
+		)
+	}
+
+	override suspend fun markFinished(albumId: String, duration: Duration) {
+		client.updateProgress(
+			itemId = albumId,
+			request = AbsProgressUpdateRequest(
+				currentTime = duration.toSeconds(),
+				duration = duration.toSeconds(),
+				progress = 1.0,
+				isFinished = true
+			)
+		)
+	}
+
+	override suspend fun markUnfinished(albumId: String, duration: Duration) {
+		client.updateProgress(
+			itemId = albumId,
+			request = AbsProgressUpdateRequest(
+				currentTime = 0.0,
+				duration = duration.toSeconds(),
+				progress = 0.0,
+				isFinished = false
+			)
+		)
+	}
+
 	override fun resizeCoverArtUrl(url: String, sizePx: Int): String =
 		AudiobookshelfCoverArt.withWidth(url, sizePx)
 
@@ -622,6 +730,9 @@ class AudiobookshelfMusicServer(
 		const val BY_YEAR_ALBUM_LIMIT = 2_000
 		const val GENRE_QUERY_CONCURRENCY = 4
 		const val GENRE_COVER_COUNT = 4
+		const val PERSONALIZED_SHELF_LIMIT = 10
+		const val SEARCH_LIMIT = 25
+		const val SERIES_PAGE_SIZE = 100
 
 		const val SORT_TITLE = "media.metadata.title"
 		const val SORT_AUTHOR = "media.metadata.authorName"

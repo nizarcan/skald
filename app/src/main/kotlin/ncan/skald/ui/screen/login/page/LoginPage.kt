@@ -62,6 +62,7 @@ import ncan.skald.designsystem.theme.defaultFont
 import ncan.skald.di.LocalNavStack
 import ncan.skald.di.LocalSnackBarState
 import ncan.skald.domain.manager.runtime.PermissionManager
+import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.manager.session.LoginManager
 import ncan.skald.domain.server.AuthMethod
 import ncan.skald.icons.Icons
@@ -111,6 +112,7 @@ fun LoginPage(
 	val passwordFocusRequester = remember { FocusRequester() }
 
 	val permissionManager = koinInject<PermissionManager>()
+	val sessionManager = koinInject<SessionManager>()
 	val loginScope = rememberCoroutineScope()
 	var localNetworkDenied by rememberSaveable { mutableStateOf(false) }
 	var notificationsDenied by rememberSaveable { mutableStateOf(false) }
@@ -140,7 +142,13 @@ fun LoginPage(
 			when (event) {
 				LoginEvent.Success -> {
 					backStack.clear()
-					backStack.add(Library())
+					backStack.add(
+						if (sessionManager.audiobooks != null) {
+							Screen.AudiobookHome()
+						} else {
+							Library()
+						}
+					)
 				}
 
 				LoginEvent.InvalidCredentials -> {

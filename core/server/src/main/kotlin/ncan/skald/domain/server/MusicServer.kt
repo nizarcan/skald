@@ -24,6 +24,10 @@ import ncan.skald.domain.model.DomainUser
 import ncan.skald.domain.model.ListeningDeviceInfo
 import ncan.skald.domain.model.ListeningSession
 import ncan.skald.domain.model.ServerLyrics
+import ncan.skald.domain.model.audiobook.DomainAudiobookSearchResult
+import ncan.skald.domain.model.audiobook.DomainAudiobookLibrary
+import ncan.skald.domain.model.audiobook.DomainAudiobookShelf
+import ncan.skald.domain.model.audiobook.DomainSeries
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -154,6 +158,27 @@ interface ProgressServer {
 		currentTime: Duration,
 		timeListened: Duration
 	)
+}
+
+/**
+ * Optional capability for servers that expose an audiobook library model (Audiobookshelf).
+ */
+interface AudiobookServer {
+	/** All libraries of the server, including their media type. */
+	suspend fun getLibraries(): List<DomainAudiobookLibrary>
+
+	/** Personalised home shelves of the primary book library. */
+	suspend fun getPersonalizedShelves(): List<DomainAudiobookShelf>
+
+	/** All series of the primary book library, with their books and sequence numbers. */
+	suspend fun getSeries(): List<DomainSeries>
+
+	/** Server search across books, authors, series and narrators. */
+	suspend fun searchAudiobooks(query: String): DomainAudiobookSearchResult
+
+	suspend fun markFinished(albumId: String, duration: Duration)
+
+	suspend fun markUnfinished(albumId: String, duration: Duration)
 }
 
 interface ChatServer {

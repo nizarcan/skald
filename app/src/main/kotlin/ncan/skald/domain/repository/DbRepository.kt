@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import ncan.skald.R
 import ncan.skald.database.dao.AlbumDao
+import ncan.skald.database.dao.AudiobookDao
 import ncan.skald.database.dao.ArtistDao
 import ncan.skald.database.dao.GenreDao
 import ncan.skald.database.dao.LyricDao
@@ -28,10 +29,14 @@ import ncan.skald.database.dao.RadioDao
 import ncan.skald.database.dao.SongDao
 import ncan.skald.database.dao.SyncActionDao
 import ncan.skald.database.entity.AlbumEntity
+import ncan.skald.database.entity.BookMetadataEntity
+import ncan.skald.database.entity.BookSeriesCrossRef
+import ncan.skald.database.entity.SeriesEntity
 import ncan.skald.database.entity.ArtistEntity
 import ncan.skald.database.entity.PlaylistEntity
 import ncan.skald.database.entity.PlaylistSongCrossRef
 import ncan.skald.database.entity.SongEntity
+import ncan.skald.database.mapper.toBookMetadataEntity
 import ncan.skald.database.mapper.toDomainModel
 import ncan.skald.database.mapper.toEntity
 import ncan.skald.domain.manager.session.SessionManager
@@ -52,7 +57,8 @@ class DbRepository(
 	private val lyricDao: LyricDao,
 	private val syncDao: SyncActionDao,
 	private val sessionManager: SessionManager,
-	private val progressRepository: ProgressRepository
+	private val progressRepository: ProgressRepository,
+	private val audiobookDao: AudiobookDao
 ) {
 	private val concurrentRequestLimit = Semaphore(20)
 
@@ -173,6 +179,7 @@ class DbRepository(
 
 		val totalAlbums = allAlbumSummaries.size
 		val completedAlbums = AtomicInt(0)
+		val audiobookSync = sessionManager.audiobooks != null
 		var finalSongsSynced = 0
 
 		val allValidAlbumIds = mutableSetOf<String>()
@@ -221,6 +228,9 @@ class DbRepository(
 			launch(Dispatchers.IO) {
 				val albumBatch = mutableListOf<AlbumEntity>()
 				val songBatch = mutableListOf<SongEntity>()
+				val metadataBatch = mutableListOf<BookMetadataEntity>()
+				val seriesBatch = mutableListOf<SeriesEntity>()
+				val seriesRefBatch = mutableListOf<BookSeriesCrossRef>()
 				val summariesMap = allAlbumSummaries.associateBy { it.id }
 
 				for (album in albumChannel) {
@@ -233,6 +243,25 @@ class DbRepository(
 					)
 					albumBatch.add(albumEntity)
 					allValidAlbumIds.add(albumEntity.albumId)
+
+					if (audiobookSync) {
+						album.toBookMetadataEntity()?.let(metadataBatch::add)
+
+						// replace the series links of this album so a book that moved series is updated
+						audiobookDao.deleteBookSeriesForAlbum(album.id)
+						album.bookMetadata?.series.orEmpty().forEach { series ->
+							seriesBatch += SeriesEntity(
+								seriesId = series.id,
+								name = series.name,
+								description = null
+							)
+							seriesRefBatch += BookSeriesCrossRef(
+								albumId = album.id,
+								seriesId = series.id,
+								sequence = series.sequence
+							)
+						}
+					}
 
 					album.songs.forEach { song ->
 						val songEntity = song.toEntity(
@@ -248,16 +277,25 @@ class DbRepository(
 					if (albumBatch.size >= dbChunkSize || songBatch.size >= 1500) {
 						albumDao.insertAlbums(albumBatch)
 						songDao.insertSongs(songBatch)
+						if (metadataBatch.isNotEmpty()) audiobookDao.upsertBookMetadata(metadataBatch)
+						if (seriesBatch.isNotEmpty()) audiobookDao.upsertSeries(seriesBatch)
+						if (seriesRefBatch.isNotEmpty()) audiobookDao.upsertBookSeries(seriesRefBatch)
 
 						finalSongsSynced += songBatch.size
 						albumBatch.clear()
 						songBatch.clear()
+						metadataBatch.clear()
+						seriesBatch.clear()
+						seriesRefBatch.clear()
 					}
 				}
 
 				if (albumBatch.isNotEmpty() || songBatch.isNotEmpty()) {
 					if (albumBatch.isNotEmpty()) albumDao.insertAlbums(albumBatch)
 					if (songBatch.isNotEmpty()) songDao.insertSongs(songBatch)
+					if (metadataBatch.isNotEmpty()) audiobookDao.upsertBookMetadata(metadataBatch)
+					if (seriesBatch.isNotEmpty()) audiobookDao.upsertSeries(seriesBatch)
+					if (seriesRefBatch.isNotEmpty()) audiobookDao.upsertBookSeries(seriesRefBatch)
 					finalSongsSynced += songBatch.size
 				}
 			}
@@ -268,14 +306,33 @@ class DbRepository(
 			"- Sync result: $totalAlbums albums, $finalSongsSynced songs"
 		)
 
-		// book progress is not part of the album payload, mirror it into lastPlayedAt after the
-		// albums were written (a failure here must not fail the library sync)
+		// series descriptions and progress are not part of the album payload
+		if (sessionManager.audiobooks != null) {
+			runCatching { syncSeries() }
+		}
 		if (sessionManager.progress != null) {
 			runCatching { progressRepository.refreshFromServer() }
 		}
 
 		onProgress(1.0f, R.string.info_syncing_saved)
 		allValidAlbumIds to allValidSongIds
+	}
+
+	private suspend fun syncSeries() {
+		val server = sessionManager.audiobooks ?: return
+		val series = server.getSeries()
+		if (series.isEmpty()) return
+
+		val entities = series.map { item ->
+			SeriesEntity(
+				seriesId = item.id,
+				name = item.name,
+				description = item.description
+			)
+		}
+
+		entities.chunked(dbChunkSize).forEach { audiobookDao.upsertSeries(it) }
+		audiobookDao.deleteSeriesNotIn(series.map { it.id })
 	}
 
 	suspend fun syncPlaylists(): Result<List<PlaylistEntity>> = runDbOp {

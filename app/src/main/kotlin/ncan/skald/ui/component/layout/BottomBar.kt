@@ -19,8 +19,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import ncan.skald.di.LocalNavStack
+import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.model.settings.NavbarConfig
 import ncan.skald.domain.model.settings.NavbarTab
 import ncan.skald.ui.navigation.NavigationTab
@@ -37,9 +39,11 @@ fun BottomBar(
 ) {
 	val viewModel = koinViewModel<NavtabsViewModel>()
 	val rootViewModel = koinViewModel<RootViewModel>()
+	val sessionManager = koinInject<SessionManager>()
 	val backStack = LocalNavStack.current
 	val state by viewModel.state.collectAsStateWithLifecycle()
-	val tabs = (state.data ?: NavbarConfig.default).tabs.filter { tab -> tab.visible }.map { tab ->
+	val isAudiobookServer = sessionManager.audiobooks != null
+	val musicTabs = (state.data ?: NavbarConfig.default).tabs.filter { tab -> tab.visible }.map { tab ->
 		when (tab.id) {
 			NavbarTab.Id.LIBRARY -> NavigationTab.LIBRARY
 			NavbarTab.Id.ALBUMS -> NavigationTab.ALBUMS
@@ -51,6 +55,11 @@ fun BottomBar(
 			NavbarTab.Id.RADIOS -> NavigationTab.RADIOS
 			NavbarTab.Id.STATISTICS -> NavigationTab.STATISTICS
 		}
+	}
+	val tabs: List<ShellTab> = if (isAudiobookServer) {
+		audiobookTabs
+	} else {
+		musicTabs.map { ShellTab(it.destination, it.iconFilled, it.iconOutlined, it.label) }
 	}
 
 	val onTabSelected = { destination: Screen ->

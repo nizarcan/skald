@@ -7,6 +7,7 @@
 package ncan.skald.domain.model
 
 import androidx.compose.runtime.Immutable
+import ncan.skald.domain.model.audiobook.DomainBookMetadata
 import kotlinx.serialization.Serializable
 import kotlin.time.Duration
 import kotlin.time.Instant
@@ -34,5 +35,7 @@ data class DomainAlbum(
 	val musicBrainzId: String?,
 	override val songs: List<DomainSong>,
 	val chapters: List<DomainChapter> = emptyList(),
+	/** Audiobook specific metadata (Audiobookshelf books only). */
+	val bookMetadata: DomainBookMetadata? = null,
 	val isExternal: Boolean = false
 ) : DomainSongCollection

@@ -8,6 +8,8 @@ package ncan.skald.domain.server.audiobookshelf.mapper
 
 import ncan.skald.domain.model.DomainAlbum
 import ncan.skald.domain.model.DomainChapter
+import ncan.skald.domain.model.audiobook.DomainBookMetadata
+import ncan.skald.domain.model.audiobook.DomainBookSeriesRef
 import ncan.skald.domain.server.audiobookshelf.api.dto.AbsLibraryItem
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -56,6 +58,25 @@ internal fun AbsLibraryItem.toDomainAlbum(songs: List<ncan.skald.domain.model.Do
 		version = null,
 		musicBrainzId = null,
 		songs = songs,
-		chapters = chapters
+		chapters = chapters,
+		bookMetadata = DomainBookMetadata(
+			subtitle = metadata?.subtitle?.takeIf { it.isNotBlank() },
+			narrators = metadata?.narrators.orEmpty(),
+			description = metadata?.description?.takeIf { it.isNotBlank() },
+			publisher = metadata?.publisher?.takeIf { it.isNotBlank() },
+			language = metadata?.language?.takeIf { it.isNotBlank() },
+			isbn = metadata?.isbn?.takeIf { it.isNotBlank() },
+			asin = metadata?.asin?.takeIf { it.isNotBlank() },
+			explicit = metadata?.explicit == true,
+			addedAt = Instant.fromEpochMilliseconds(addedAt ?: 0L),
+			series = metadata?.series.orEmpty().mapNotNull { series ->
+				val seriesId = series.id ?: return@mapNotNull null
+				DomainBookSeriesRef(
+					id = seriesId,
+					name = series.name.orEmpty(),
+					sequence = series.sequence?.takeIf { it.isNotBlank() }
+				)
+			}
+		)
 	)
 }
