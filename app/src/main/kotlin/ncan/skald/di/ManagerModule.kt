@@ -14,6 +14,8 @@ import androidx.media3.extractor.metadata.icy.IcyHeaders
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 import ncan.skald.discord.CoverArtUploadManager
+import ncan.skald.domain.accounts.AccountManager
+import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.domain.download.DownloadProcessor
 import ncan.skald.domain.manager.playback.AudioGainManager
 import ncan.skald.domain.manager.playback.EqualizerManager
@@ -50,6 +52,7 @@ import ncan.skald.util.network.createOkHttpClient
 import ncan.skald.util.network.getProxyUrlOrNull
 
 val managerModule = module {
+	singleOf(::AccountManager)
 	singleOf(::AppIconManager)
 	singleOf(::AudioGainManager)
 	singleOf(::ConnectivityManager)
@@ -62,7 +65,13 @@ val managerModule = module {
 	singleOf(::LoginManager)
 	singleOf(::NotificationManager)
 	singleOf(::PermissionManager)
-	singleOf(::PreferenceManager)
+	single {
+		val accountStore = get<AccountStore>()
+		PreferenceManager(
+			settings = get(),
+			accountKeyPrefix = accountStore.preferenceKeyPrefix(accountStore.activeAccountId)
+		)
+	}
 	singleOf(::ReachabilityFlow)
 	singleOf(::SessionManager)
 	singleOf(::ShareManager)

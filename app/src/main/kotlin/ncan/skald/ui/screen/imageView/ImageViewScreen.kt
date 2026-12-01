@@ -77,6 +77,7 @@ fun ImageViewScreen(
 	var dismissed by rememberSaveable { mutableStateOf(false) }
 
 	val sessionManager = koinInject<SessionManager>()
+	val accountStore = koinInject<ncan.skald.domain.accounts.AccountStore>()
 	val coverArtUri = remember(coverArtId) {
 		sessionManager.getCoverArtUrl(coverArtId)
 	}
@@ -84,10 +85,11 @@ fun ImageViewScreen(
 	val coilPlatformContext = LocalCoilPlatformContext.current
 	val loader = koinInject<ImageLoader>()
 	val model = remember(coverArtUri) {
+		val cacheKey = accountStore.coverCacheKey(coverArtId)
 		ImageRequest.Builder(coilPlatformContext)
 			.data(coverArtUri)
-			.memoryCacheKey(coverArtId)
-			.diskCacheKey(coverArtId)
+			.memoryCacheKey(cacheKey)
+			.diskCacheKey(cacheKey)
 			.diskCachePolicy(CachePolicy.ENABLED)
 			.memoryCachePolicy(CachePolicy.ENABLED)
 			.build()

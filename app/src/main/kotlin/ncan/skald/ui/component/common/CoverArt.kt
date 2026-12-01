@@ -29,6 +29,7 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import org.koin.compose.koinInject
+import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.ui.util.fakeShadow
@@ -56,6 +57,7 @@ fun CoverArt(
 
 	val imageLoader = koinInject<ImageLoader>()
 	val sessionManager = koinInject<SessionManager>()
+	val accountStore = koinInject<AccountStore>()
 	val preferenceManager = koinInject<PreferenceManager>()
 
 	val shape = shape ?: if (!coverArtId.orEmpty().startsWith("ar-")) {
@@ -65,7 +67,7 @@ fun CoverArt(
 	}
 
 	val model = remember(coverArtId, coverVersion) {
-		val cacheKey = listOfNotNull(coverArtId, coverVersion).joinToString("_")
+		val cacheKey = accountStore.coverCacheKey(coverArtId, coverVersion)
 		ImageRequest.Builder(coilPlatformContext)
 			.data(coverArtId?.let { sessionManager.getCoverArtUrl(it) })
 			.memoryCacheKey(cacheKey)

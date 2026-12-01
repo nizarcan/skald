@@ -44,8 +44,14 @@ import ncan.skald.preferences.base.BasePreferenceManager
 import com.russhwolf.settings.Settings as KmpSettings
 
 public class PreferenceManager(
-	settings: KmpSettings
+	settings: KmpSettings,
+	accountKeyPrefix: String = ""
 ) : BasePreferenceManager(settings) {
+	private val accountPrefix = accountKeyPrefix
+
+	private fun accountKey(name: String): String =
+		if (accountPrefix.isEmpty()) name else "$accountPrefix$name"
+
 	var queueInfoType by (preference(QueueInfoType.Full))
 	var appIconVariant by preference(AppIconVariant.Default)
 	var font by preference(FontOption.GoogleSans)
@@ -120,7 +126,7 @@ public class PreferenceManager(
 	var nowPlayingSliderStyle by preference(NowPlayingSliderStyle.Squiggly)
 	var nowPlayingCoverArtAction by preference(CoverArtTapAction.ShowLyrics)
 	var nowPlayingShowTimeRemaining by preference(false)
-	var customHeaders by preference("")
+	var customHeaders by preference(key = accountKey("customHeaders"), "")
 	var checkForUpdates by preference(true)
 	var explicitContentPlayback by preference(ExplicitContentPlayback.Allowed)
 	var autoFillQueue by preference(false)
@@ -144,7 +150,7 @@ public class PreferenceManager(
 	var paletteAccentV by preference(1f)
 
 	// sync related settings
-	var lastFullSyncTime by preference(0L)
+	var lastFullSyncTime by preference(key = accountKey("lastFullSyncTime"), 0L)
 
 	// sorting/view mode preferences
 	var albumListViewMode by preference(ListViewMode.Grid)
@@ -192,7 +198,10 @@ public class PreferenceManager(
 	var discordCoverArtProviders by jsonPreference(CoverArtProvidersConfig.Default)
 	var discordCoverArtApiKeyProviders by encryptedJsonPreference<Map<String, String>>(emptyMap())
 
-	var proxyUrl by preference("")
-	var dangerousSslNoopEnabled by preference(false)
-	var alternateServerAddresses by jsonPreference<List<String>>(emptyList())
+	var proxyUrl by preference(key = accountKey("proxyUrl"), "")
+	var dangerousSslNoopEnabled by preference(key = accountKey("dangerousSslNoopEnabled"), false)
+	var alternateServerAddresses by jsonPreference<List<String>>(
+		key = accountKey("alternateServerAddresses"),
+		defaultValue = emptyList()
+	)
 }

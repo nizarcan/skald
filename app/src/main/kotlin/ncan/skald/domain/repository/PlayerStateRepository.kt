@@ -13,18 +13,44 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import ncan.skald.domain.accounts.AccountFiles
+import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.ui.core.PlayerUiState
 import ncan.skald.util.Logger
 
 class PlayerStateRepository(
-	private val preferences: DataStore<Preferences>
+	private val preferences: DataStore<Preferences>,
+	private val accountStore: AccountStore
 ) {
 	private val json = Json {
 		ignoreUnknownKeys = true
 	}
 
+	private fun stateKey(accountId: String) = stringPreferencesKey(
+		AccountFiles.playerStateKey(accountId)
+	)
+
 	suspend fun getState(): PlayerUiState {
-		val encoded = preferences.data.first()[KEY_STATE] ?: return PlayerUiState()
+		val accountId = accountStore.activeAccountId ?: return PlayerUiState()
+		val key = stateKey(accountId)
+
+		val prefs = preferences.data.first()
+		val stored = prefs[key]
+		val encoded = stored ?: legacyStateFor(accountId, prefs)
+
+		if (encoded.isNullOrBlank()) return PlayerUiState()
+
+		if (stored == null) {
+			// the old single queue becomes account #1's queue, once
+			runCatching {
+				preferences.edit {
+					it[key] = encoded
+					it.remove(LEGACY_STATE)
+				}
+			}
+			accountStore.clearLegacyPlayerStateOwner()
+		}
+
 		return try {
 			json.decodeFromString<PlayerUiState>(encoded)
 		} catch (ex: SerializationException) {
@@ -36,9 +62,13 @@ class PlayerStateRepository(
 		}
 	}
 
+	private fun legacyStateFor(accountId: String, prefs: Preferences): String? =
+		if (accountStore.legacyPlayerStateOwner() == accountId) prefs[LEGACY_STATE] else null
+
 	suspend fun setState(value: PlayerUiState) {
+		val accountId = accountStore.activeAccountId ?: return
 		try {
-			preferences.edit { it[KEY_STATE] = json.encodeToString(value) }
+			preferences.edit { it[stateKey(accountId)] = json.encodeToString(value) }
 		} catch (ex: SerializationException) {
 			Logger.e("PlayerStateRepository", "failed to serialise state", ex)
 		} catch (ex: Exception) {
@@ -46,7 +76,14 @@ class PlayerStateRepository(
 		}
 	}
 
+	/** Drops the saved queue and playback state of a removed account. */
+	suspend fun clear(accountId: String) {
+		runCatching {
+			preferences.edit { it.remove(stateKey(accountId)) }
+		}
+	}
+
 	private companion object {
-		val KEY_STATE = stringPreferencesKey("player_state")
+		val LEGACY_STATE = stringPreferencesKey(AccountFiles.LEGACY_PLAYER_STATE_KEY)
 	}
 }

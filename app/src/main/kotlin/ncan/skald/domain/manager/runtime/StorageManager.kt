@@ -14,6 +14,8 @@ import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.jvm.javaio.copyTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ncan.skald.domain.accounts.AccountFiles
+import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.domain.model.settings.DownloadStorage
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.util.xxHash32
@@ -23,7 +25,8 @@ import java.util.UUID
 
 class StorageManager(
 	private val context: Context,
-	private val preferenceManager: PreferenceManager
+	private val preferenceManager: PreferenceManager,
+	private val accountStore: AccountStore
 ) {
 	private data class HashResult(
 		val parentDirectory: Pair<String, String>,
@@ -32,9 +35,13 @@ class StorageManager(
 
 	private val dispatcher = Dispatchers.IO
 
-	private fun internalDownloadDir(): File = File(context.filesDir, "downloads")
+	private fun activeAccountId(): String = accountStore.activeAccountId.orEmpty()
 
-	private fun coverArtDir(): File = File(context.filesDir, "covers")
+	private fun internalDownloadDir(): File =
+		File(context.filesDir, AccountFiles.downloadsDirName(activeAccountId()))
+
+	private fun coverArtDir(): File =
+		File(context.filesDir, AccountFiles.coversDirName(activeAccountId()))
 
 	private fun coverArtPath(coverArtId: String): File {
 		val hash = coverArtId.xxHash32() + ("$coverArtId|cover").xxHash32() // Yeh
@@ -88,7 +95,7 @@ class StorageManager(
 						Environment.getExternalStorageState(dir) == Environment.MEDIA_MOUNTED
 				}.getOrDefault(false)
 			}
-			.map { File(it, "downloads") }
+			.map { File(it, AccountFiles.downloadsDirName(activeAccountId())) }
 
 	fun externalDownloadDir(): File? = externalDownloadDirs().firstOrNull()
 
@@ -226,6 +233,19 @@ class StorageManager(
 				channel.copyTo(outputStream)
 			}
 		}
+	}
+
+	/** Deletes all local data of an account that is being removed. */
+	fun deleteAccountStorage(accountId: String) {
+		val downloadDirs = buildList {
+			add(File(context.filesDir, AccountFiles.downloadsDirName(accountId)))
+			context.getExternalFilesDirs(null)
+				.filterNotNull()
+				.forEach { add(File(it, AccountFiles.downloadsDirName(accountId))) }
+		}
+
+		downloadDirs.forEach { dir -> if (dir.exists()) dir.deleteRecursively() }
+		File(context.filesDir, AccountFiles.coversDirName(accountId)).deleteRecursively()
 	}
 
 	fun clearDownloads() {

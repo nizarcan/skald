@@ -8,6 +8,7 @@ import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,18 +48,37 @@ import ncan.skald.icons.brand.Jellyfin
 import ncan.skald.icons.brand.Subsonic
 import ncan.skald.icons.filled.Headphones
 import ncan.skald.icons.outlined.Album
+import ncan.skald.icons.outlined.ArrowBack
 import ncan.skald.icons.outlined.ChevronForward
 import ncan.skald.ui.component.common.SegmentedListItem
 import ncan.skald.ui.component.common.SegmentedListItemDefaults
+import ncan.skald.ui.component.layout.TopBarButton
 
 @Composable
 fun ServerPage(
 	modifier: Modifier = Modifier,
 	onAuthMethodChanged: (AuthMethod) -> Unit,
-	onNavigateForward: () -> Unit
+	onNavigateForward: () -> Unit,
+	onCancel: (() -> Unit)? = null
 ) {
 	Scaffold(
-		modifier = modifier
+		modifier = modifier,
+		topBar = {
+			if (onCancel != null) {
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.padding(horizontal = 12.dp, vertical = 8.dp)
+				) {
+					TopBarButton(onClick = onCancel) {
+						Icon(
+							imageVector = Icons.Outlined.ArrowBack,
+							contentDescription = stringResource(R.string.action_navigate_back)
+						)
+					}
+				}
+			}
+		}
 	) { innerPadding ->
 		Column(
 			modifier = Modifier

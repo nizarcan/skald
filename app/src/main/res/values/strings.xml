@@ -70,6 +70,21 @@
 	<string name="title_palette">Palette</string>
 	<string name="title_theme_mode">Theme mode</string>
 	<string name="title_account">Account</string>
+	<string name="account_add_server">Add a server</string>
+	<string name="account_manage_servers">Manage servers</string>
+	<string name="account_remove">Remove account</string>
+	<string name="account_remove_title">Remove %1$s?</string>
+	<string name="account_remove_message">Its library, downloads and settings will be deleted from this device.</string>
+	<string name="account_rename">Rename</string>
+	<string name="account_name">Name</string>
+	<string name="account_active">Active</string>
+	<string name="account_duplicate">That server and user are already added.</string>
+	<string name="account_books_count">%1$d books</string>
+	<string name="account_albums_count">%1$d albums</string>
+	<string name="account_type_audiobookshelf" translatable="false">Audiobookshelf</string>
+	<string name="account_type_navidrome" translatable="false">Navidrome</string>
+	<string name="account_type_subsonic" translatable="false">Subsonic</string>
+	<string name="account_type_jellyfin" translatable="false">Jellyfin</string>
 	<string name="title_track_info">Track info</string>
 	<string name="title_statistics">Stats</string>
 	<string name="title_top_songs">Top songs</string>

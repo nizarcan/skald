@@ -153,6 +153,9 @@ class SyncManager(
 
 		val request =
 			PeriodicWorkRequestBuilder<LibrarySyncWorker>(15, TimeUnit.MINUTES)
+				// do not pull the whole library right after an account switch: new accounts are
+				// synced explicitly because their database is empty, existing ones on the next tick
+				.setInitialDelay(15, TimeUnit.MINUTES)
 				.setConstraints(networkConstraints())
 				.setInputData(
 					workDataOf(

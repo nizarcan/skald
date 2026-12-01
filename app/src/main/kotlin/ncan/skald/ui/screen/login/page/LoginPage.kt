@@ -157,6 +157,12 @@ fun LoginPage(
 					)
 				}
 
+				LoginEvent.DuplicateAccount -> {
+					snackBarState.showSnackbar(
+						resources.getString(R.string.account_duplicate)
+					)
+				}
+
 				is LoginEvent.ValidationFailed -> {
 					haptics.performHapticFeedback(HapticFeedbackType.Reject)
 					when (event.field) {
@@ -180,7 +186,13 @@ fun LoginPage(
 			LargeFlexibleTopAppBar(
 				title = {
 					Text(
-						text = stringResource(R.string.action_log_in),
+						text = stringResource(
+							if (viewModel.isAddingAccount) {
+								R.string.account_add_server
+							} else {
+								R.string.action_log_in
+							}
+						),
 						style = MaterialTheme.typography.headlineMedium,
 						fontFamily = defaultFont(round = 100f)
 					)

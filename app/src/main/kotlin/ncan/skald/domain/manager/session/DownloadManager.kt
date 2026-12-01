@@ -201,6 +201,13 @@ class DownloadManager(
 		}
 	}
 
+	/** Cancels queued downloads and waits for the work manager before an account switch. */
+	suspend fun cancelAllActiveDownloadsAndWait() {
+		isDownloadingLibrary.value = false
+		libraryDownloadProgress.value = 0f
+		cancelActiveDownloadsInternal()
+	}
+
 	private suspend fun cancelActiveDownloadsInternal() {
 		workManager.cancelUniqueWork(WorkNames.DOWNLOAD_QUEUE).await()
 		downloadDao.deleteDownloadsByStatus(DownloadStatus.DOWNLOADING)
