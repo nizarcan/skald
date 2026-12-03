@@ -42,6 +42,7 @@ android {
 	defaultConfig {
 		applicationId = "ncan.skald"
 		targetSdk = libs.versions.android.targetSdk.get().toInt()
+		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 		versionCode = 1
 		versionName = "v0.1.0"
 
@@ -239,4 +240,9 @@ dependencies {
 
 	testImplementation(libs.junit)
 	testImplementation(libs.kotlin.test.junit)
+
+	androidTestImplementation(libs.androidx.test.runner)
+	androidTestImplementation(libs.androidx.test.ext.junit)
+	androidTestImplementation(libs.androidx.test.core)
+	androidTestImplementation(libs.junit)
 }
