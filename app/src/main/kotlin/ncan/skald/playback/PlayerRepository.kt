@@ -774,8 +774,8 @@ class PlayerRepository(
 	}
 
 	/**
-	 * Pauses and writes the current queue, index and position synchronously before the process
-	 * restarts for an account switch, so the account keeps its own saved queue.
+	 * Pauses and writes the current queue, index and position synchronously before the account's
+	 * scope is closed, so the account keeps its own saved queue.
 	 */
 	suspend fun prepareForAccountSwitch() = withContext(Dispatchers.Main.immediate) {
 		controller?.pause()

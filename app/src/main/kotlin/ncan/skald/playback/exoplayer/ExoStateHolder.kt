@@ -90,7 +90,10 @@ import ncan.skald.playback.exoplayer.impl.playback.ExoEqualizerManager
 import ncan.skald.playback.exoplayer.impl.source.TranscodeMediaSourceFactory
 import ncan.skald.BuildConfig
 import ncan.skald.domain.model.DomainChapter
+import ncan.skald.discord.CoverArtUploadManager
+import ncan.skald.domain.repository.AlbumRepository
 import ncan.skald.domain.repository.AudiobookChapterRepository
+import ncan.skald.domain.repository.SongRepository
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 
@@ -109,6 +112,9 @@ class ExoStateHolder(
 	private val downloadManager: DownloadManager,
 	private val audiobookChapterRepository: AudiobookChapterRepository,
 	private val progressRepository: ProgressRepository,
+	private val songRepository: SongRepository,
+	private val albumRepository: AlbumRepository,
+	private val coverArtUploadManager: CoverArtUploadManager,
 	accountSession: AccountSession
 ) : AutoCloseable {
 	private val mutex = Mutex()
@@ -409,7 +415,14 @@ class ExoStateHolder(
 				})
 
 				player.addListener(
-					ExoDiscordIntegrationImpl(player).also { discordIntegration = it }
+					ExoDiscordIntegrationImpl(
+						player = player,
+						context = context,
+						preferenceManager = preferenceManager,
+						songRepository = songRepository,
+						albumRepository = albumRepository,
+						coverArtUploadManager = coverArtUploadManager
+					).also { discordIntegration = it }
 				)
 
 				attachPlayerListeners(player)

@@ -11,14 +11,13 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import org.koin.core.component.KoinComponent
 import ncan.skald.domain.repository.SongRepository
 import ncan.skald.playback.PlayerRepository
 
 class NowPlayingViewModel(
     private val player: PlayerRepository,
     private val songRepository: SongRepository
-) : ViewModel(), KoinComponent {
+) : ViewModel() {
 	val songIsStarred: StateFlow<Boolean>
 		field = MutableStateFlow(false)
 

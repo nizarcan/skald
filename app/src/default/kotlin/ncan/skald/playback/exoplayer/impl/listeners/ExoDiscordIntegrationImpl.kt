@@ -26,7 +26,6 @@ import night.milkyway.antisocialcord.model.ActivityAssets
 import night.milkyway.antisocialcord.model.ActivityTimestamps
 import night.milkyway.antisocialcord.model.ActivityType
 import night.milkyway.antisocialcord.model.StatusDisplayType
-import org.koin.core.component.inject
 import ncan.skald.discord.CoverArtUploadManager
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.model.DomainAlbum
@@ -35,12 +34,14 @@ import ncan.skald.domain.model.settings.DiscordStatusType
 import ncan.skald.domain.repository.AlbumRepository
 import ncan.skald.domain.repository.SongRepository
 
-class ExoDiscordIntegrationImpl(val player: Player) : ExoDiscordIntegration {
-	private val context: Context by inject()
-	private val preferenceManager: PreferenceManager by inject()
-	private val songRepository: SongRepository by inject()
-	private val albumRepository: AlbumRepository by inject()
-	private val coverArtUploadManager: CoverArtUploadManager by inject()
+class ExoDiscordIntegrationImpl(
+	val player: Player,
+	private val context: Context,
+	private val preferenceManager: PreferenceManager,
+	private val songRepository: SongRepository,
+	private val albumRepository: AlbumRepository,
+	private val coverArtUploadManager: CoverArtUploadManager
+) : ExoDiscordIntegration {
 
 	private val powerManager =
 		context.getSystemService<PowerManager>()!! // idk why this would ever be null but yk

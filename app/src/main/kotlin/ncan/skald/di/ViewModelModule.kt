@@ -72,7 +72,9 @@ val viewModelModule = module {
 		SkaldDnsResolver(
 			accountPreferences = get(),
 			settings = get(),
-			connectivityManager = get()
+			connectivityManager = get(),
+			accountStore = get(),
+			accountSession = get()
 		)
 	}.onClose { it?.close() }
 

@@ -10,8 +10,8 @@ import kotlinx.serialization.Serializable
 import ncan.skald.domain.server.AuthMethod
 
 /**
- * A server connection the user has added. Only one account is active at a time; the app restarts
- * into the active account on switch, so everything account dependent is built from a fresh process.
+ * A server connection the user has added. Only one account is active at a time; every account owns
+ * a Koin scope, and switching builds a new scope in process while the old UI tree fades out.
  */
 @Serializable
 data class Account(

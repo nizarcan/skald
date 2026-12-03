@@ -13,25 +13,21 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import ncan.skald.domain.manager.runtime.StorageManager
-import ncan.skald.domain.manager.session.DownloadManager
-import ncan.skald.domain.manager.session.SyncManager
 import ncan.skald.domain.repository.PlayerStateRepository
-import ncan.skald.playback.PlayerRepository
-import ncan.skald.playback.exoplayer.ExoStateHolder
 import ncan.skald.util.Logger
 
 /**
  * Orchestrates the two operations that span most of the app: switching the active account and
  * removing an account (credentials, database, files, player state).
  *
- * Everything account specific is resolved from the current [AccountSession]'s scope; this class
- * itself is global.
+ * Switching is in process: [AccountSessions] quiesces the old scope, opens the new one and lets the
+ * UI cross fade. Everything account specific is resolved from the current [AccountSession]'s scope;
+ * this class itself is global.
  */
 class AccountManager(
 	private val context: Context,
 	private val accountStore: AccountStore,
-	private val accountSessions: AccountSessions,
-	private val appRestarter: AppRestarter
+	private val accountSessions: AccountSessions
 ) {
 	private companion object {
 		const val TAG = "AccountManager"
@@ -40,32 +36,19 @@ class AccountManager(
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 	fun switchTo(accountId: String) {
-		scope.launch {
-			// kept on the old path until the in-process switch lands
-			val session = accountSessions.current.value
-			runCatching { session.createdOrNull(PlayerRepository::class)?.prepareForAccountSwitch() }
-			runCatching { session.createdOrNull(ExoStateHolder::class)?.flushAudiobookProgress() }
-			withTimeoutOrNull(1_500) {
-				session.createdOrNull(SyncManager::class)?.stopPeriodicSyncAndWait()
-			}
-			withTimeoutOrNull(1_500) {
-				session.createdOrNull(DownloadManager::class)?.cancelAllActiveDownloadsAndWait()
-			}
-
-			accountStore.setActiveAccountId(accountId)
-			appRestarter.restart()
-		}
+		accountSessions.requestSwitch(accountId)
 	}
 
 	fun removeAccount(account: Account) {
 		scope.launch {
-			val old = accountSessions.current.value
-			val wasActive = account.id == old.accountId
+			val wasActive = account.id == accountSessions.current.value.accountId
 
 			if (wasActive) {
 				accountSessions.switchTo(accountStore.nextActiveAccount(account.id)?.id)
-				accountSessions.awaitReleased(old)
 			}
+
+			// a database file may only be deleted once its scope (and Room) are closed
+			withTimeoutOrNull(8_000) { accountSessions.awaitReleased(account.id) }
 
 			accountStore.remove(account.id)
 			accountStore.removeAccountKeys(account.id)

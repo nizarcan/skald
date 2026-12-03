@@ -88,6 +88,8 @@ class AccountSessions(
 				_current.value = next
 				scheduleRelease(old)
 			} catch (e: Exception) {
+				// do not leave the store pointing at an account the app never opened
+				accountStore.setActiveAccountId(old.accountId)
 				Logger.e(TAG, "Could not switch to account $accountId", e)
 			} finally {
 				_switching.value = null
@@ -101,16 +103,29 @@ class AccountSessions(
 		if (session === _current.value) return
 		if (session.released) return
 
-		session.markReleased()
-		openSessions.remove(session)
 		runCatching { session.viewModelStore.clear() }
 			.onFailure { Logger.e(TAG, "Could not clear view models", it) }
 		runCatching { session.scope.close() }
 			.onFailure { Logger.e(TAG, "Could not close account scope", it) }
+
+		// signal only after the database and every scoped client are really closed
+		openSessions.remove(session)
+		session.markReleased()
 	}
 
 	suspend fun awaitReleased(session: AccountSession) {
 		session.awaitRelease()
+	}
+
+	/** Waits until no non-live session for [accountId] is still open (e.g. before deleting its DB). */
+	suspend fun awaitReleased(accountId: String) {
+		while (true) {
+			val live = synchronized(openSessions) {
+				openSessions.filter { it !== _current.value && it.accountId == accountId }
+			}
+			if (live.isEmpty()) return
+			live.forEach { it.awaitRelease() }
+		}
 	}
 
 	private fun open(accountId: String?): AccountSession {
