@@ -37,8 +37,8 @@ fun AccountRoot() {
 		contentKey = { it.key },
 		transitionSpec = {
 			// short fade-through: the old tree gets out of the way before the new one appears
-			fadeIn(tween(durationMillis = 210, delayMillis = 90)) togetherWith
-				fadeOut(tween(durationMillis = 90))
+			fadeIn(tween(durationMillis = 150, delayMillis = 60)) togetherWith
+				fadeOut(tween(durationMillis = 60))
 		},
 		label = "account"
 	) { active ->
