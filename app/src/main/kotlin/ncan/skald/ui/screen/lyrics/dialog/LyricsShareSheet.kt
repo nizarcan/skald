@@ -116,9 +116,12 @@ fun LyricsShareSheet(
 	val accountStore = koinInject<ncan.skald.domain.accounts.AccountStore>()
 	val accountSession = koinInject<AccountSession>()
 	val model = remember(song.coverArtId) {
+		val cacheKey = song.coverArtId?.let { accountStore.coverCacheKey(accountSession.accountId, it) }
 		ImageRequest.Builder(coilPlatformContext)
 			.data(song.coverArtId?.let { sessionManager.getCoverArtUrl(it) })
-			.diskCacheKey(song.coverArtId?.let { accountStore.coverCacheKey(accountSession.accountId, it) })
+			.memoryCacheKey(cacheKey)
+			.placeholderMemoryCacheKey(cacheKey)
+			.diskCacheKey(cacheKey)
 			.diskCachePolicy(CachePolicy.ENABLED)
 			.build()
 	}

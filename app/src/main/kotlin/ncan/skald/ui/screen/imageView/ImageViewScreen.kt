@@ -91,6 +91,7 @@ fun ImageViewScreen(
 		ImageRequest.Builder(coilPlatformContext)
 			.data(coverArtUri)
 			.memoryCacheKey(cacheKey)
+			.placeholderMemoryCacheKey(cacheKey)
 			.diskCacheKey(cacheKey)
 			.diskCachePolicy(CachePolicy.ENABLED)
 			.memoryCachePolicy(CachePolicy.ENABLED)

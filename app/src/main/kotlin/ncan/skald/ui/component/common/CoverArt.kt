@@ -27,9 +27,10 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
-import coil3.request.crossfade
+import coil3.request.transitionFactory
 import org.koin.compose.koinInject
 import ncan.skald.domain.accounts.AccountSession
+import ncan.skald.di.SkaldTransitionFactory
 import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.manager.session.SessionManager
@@ -73,10 +74,11 @@ fun CoverArt(
 		ImageRequest.Builder(coilPlatformContext)
 			.data(coverArtId?.let { sessionManager.getCoverArtUrl(it) })
 			.memoryCacheKey(cacheKey)
+			.placeholderMemoryCacheKey(cacheKey)
 			.diskCacheKey(cacheKey)
 			.diskCachePolicy(CachePolicy.ENABLED)
 			.memoryCachePolicy(CachePolicy.ENABLED)
-			.crossfade(crossfadeMs)
+			.transitionFactory(SkaldTransitionFactory(crossfadeMs))
 			.build()
 	}
 
