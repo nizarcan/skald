@@ -13,6 +13,7 @@ import androidx.paging.cachedIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import ncan.skald.domain.manager.session.SessionManager
+import ncan.skald.domain.manager.session.signedInTransitions
 import ncan.skald.domain.manager.session.SessionState
 import ncan.skald.domain.model.DomainGenre
 import ncan.skald.domain.repository.GenreRepository
@@ -27,7 +28,7 @@ class GenreListViewModel(
 
 	init {
 		viewModelScope.launch {
-			sessionManager.sessionState.collect { if (it is SessionState.Authenticated) refreshGenres(false) }
+			sessionManager.sessionState.signedInTransitions().collect { refreshGenres(false) }
 		}
 	}
 

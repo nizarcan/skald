@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import ncan.skald.database.dao.LetterCount
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.manager.session.SessionManager
+import ncan.skald.domain.manager.session.signedInTransitions
 import ncan.skald.domain.manager.session.SessionState
 import ncan.skald.domain.model.DomainAlbum
 import ncan.skald.domain.model.DomainAlbumListType
@@ -52,7 +53,7 @@ class AlbumListViewModel(
 
 	init {
 		launch {
-			sessionManager.sessionState.collect { if (it is SessionState.Authenticated) refreshAlbums(false) }
+			sessionManager.sessionState.signedInTransitions().collect { refreshAlbums(false) }
 		}
 	}
 

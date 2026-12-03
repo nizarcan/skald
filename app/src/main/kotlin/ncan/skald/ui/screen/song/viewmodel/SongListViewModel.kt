@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.manager.session.connectivity.ReachabilityFlow
 import ncan.skald.domain.manager.session.SessionManager
+import ncan.skald.domain.manager.session.signedInTransitions
 import ncan.skald.domain.manager.session.SessionState
 import ncan.skald.domain.model.DomainFilter
 import ncan.skald.domain.model.DomainSong
@@ -43,7 +44,7 @@ class SongListViewModel(
 
 	init {
 		launch {
-			sessionManager.sessionState.collect { if (it is SessionState.Authenticated) refreshSongs(false) }
+			sessionManager.sessionState.signedInTransitions().collect { refreshSongs(false) }
 		}
 	}
 

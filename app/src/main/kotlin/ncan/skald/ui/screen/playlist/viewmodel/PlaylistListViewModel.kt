@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.manager.session.SessionManager
+import ncan.skald.domain.manager.session.signedInTransitions
 import ncan.skald.domain.manager.session.SessionState
 import ncan.skald.domain.model.DomainFilter
 import ncan.skald.domain.model.DomainPlaylist
@@ -43,7 +44,7 @@ class PlaylistListViewModel(
 
 	init {
 		viewModelScope.launch {
-			sessionManager.sessionState.collect { if (it is SessionState.Authenticated) refreshPlaylists(false) }
+			sessionManager.sessionState.signedInTransitions().collect { refreshPlaylists(false) }
 		}
 	}
 

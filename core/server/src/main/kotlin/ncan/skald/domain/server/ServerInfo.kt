@@ -6,6 +6,8 @@
 
 package ncan.skald.domain.server
 
+import kotlinx.serialization.Serializable
+
 enum class ServerExtension(
 	val prettyName: String,
 	val serverType: ServerType
@@ -44,6 +46,7 @@ data class ServerStatus(
 	val isOpenSubsonic: Boolean
 )
 
+@Serializable
 data class ServerInfo(
 	val extensions: Set<ServerExtension> = emptySet(),
 	val serverVersion: String? = null,

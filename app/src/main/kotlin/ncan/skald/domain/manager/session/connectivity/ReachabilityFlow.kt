@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withContext
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.manager.session.SessionManager
+import ncan.skald.domain.manager.session.signedInTransitions
 import ncan.skald.domain.manager.session.SessionState
 import ncan.skald.domain.model.settings.OfflineMode
 import kotlin.time.Duration.Companion.milliseconds
@@ -63,9 +64,7 @@ class ReachabilityFlow(
 
 	private val triggers: Flow<Trigger> = merge(
 		network.status.map { Trigger.NetworkEvent(it) },
-		sessionManager.sessionState.filterIsInstance<SessionState.Authenticated>().map { status ->
-			if (status.currentUser != null) Trigger.SessionReady else Trigger.OfflineModeChanged
-		},
+		sessionManager.sessionState.signedInTransitions().map { Trigger.SessionReady },
 		snapshotFlow { preferenceManager.offlineMode }.map { Trigger.OfflineModeChanged }
 	)
 

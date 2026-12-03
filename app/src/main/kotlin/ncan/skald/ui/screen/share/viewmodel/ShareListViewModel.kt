@@ -8,6 +8,7 @@ package ncan.skald.ui.screen.share.viewmodel
 
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import ncan.skald.domain.manager.session.SessionManager
+import ncan.skald.domain.manager.session.signedInTransitions
 import ncan.skald.domain.model.DomainShare
 import ncan.skald.domain.repository.ShareRepository
 import ncan.skald.ui.viewmodel.SelectableListViewModel
@@ -20,7 +21,7 @@ class ShareListViewModel(
 
 	init {
 		launch {
-			sessionManager.sessionState.collect {
+			sessionManager.sessionState.signedInTransitions().collect {
 				refreshShares()
 			}
 		}

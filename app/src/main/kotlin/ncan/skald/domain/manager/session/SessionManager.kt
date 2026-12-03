@@ -12,9 +12,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.accounts.AccountStore
@@ -44,7 +48,6 @@ import kotlin.time.DurationUnit
 
 sealed interface SessionState {
 	data object Unauthenticated : SessionState
-	data object Restoring : SessionState
 	data class Authenticated(
 		val currentUser: DomainUser?,
 		val serverInfo: ServerInfo?
@@ -120,8 +123,21 @@ class SessionManager(
 		}
 	}
 
+	private val cache = SessionCache(
+		readValue = { name -> readString(name) },
+		writeValue = { name, value -> writeString(name, value) },
+		removeValue = { name -> settings.remove(key(name)) }
+	)
+
+	private val cachedUser: DomainUser? = cache.readUser()
+	private val cachedServerInfo: ServerInfo? = cache.readServerInfo()
+
 	private val _state = MutableStateFlow(
-		if (hasStoredCredentials(accountId)) SessionState.Restoring else SessionState.Unauthenticated
+		initialSessionState(
+			hasStoredCredentials = hasStoredCredentials(accountId),
+			cachedUser = cachedUser,
+			cachedServerInfo = cachedServerInfo
+		)
 	)
 	val sessionState: StateFlow<SessionState> = _state.asStateFlow()
 
@@ -207,9 +223,10 @@ class SessionManager(
 					logout()
 				} catch (e: Exception) {
 					Logger.w(TAG, "Failed to reach server during restoration, treating as offline authenticated", e)
+					// keep whatever we cached for the first frame instead of blanking the shell
 					_state.value = SessionState.Authenticated(
-						currentUser = null,
-						serverInfo = null
+						currentUser = cachedUser,
+						serverInfo = cachedServerInfo
 					)
 				}
 			}
@@ -314,6 +331,14 @@ class SessionManager(
 			}
 		}
 
+		// cache the validated identity for the next optimistic restore; logins for a non-active
+		// target account must write under that account's prefix, not the current session's
+		SessionCache(
+			readValue = { name -> readString(name, accountId) },
+			writeValue = { name, value -> writeString(name, value, accountId) },
+			removeValue = { name -> settings.remove(key(name, accountId)) }
+		).write(user = user, serverInfo = serverInfo)
+
 		// keep the account list in sync with what the server reports
 		accountStore.account(accountId.orEmpty())
 			?.let { account ->
@@ -362,6 +387,8 @@ class SessionManager(
 		for (name in LegacyCredentialKeys) {
 			settings.remove(key(name, accountId))
 		}
+		settings.remove(key("currentUser", accountId))
+		settings.remove(key("serverInfo", accountId))
 		if (accountId == this.accountId) {
 			ttlLruCache.clear()
 			api = serverFactory.create(
@@ -480,3 +507,15 @@ fun SessionManager.isJellyfin(): Boolean {
 fun SessionManager.supportsExtension(extension: ServerExtension): Boolean {
 	return this.getServerInfo()?.extensions?.contains(extension) == true
 }
+
+/**
+ * Emits once whenever the session crosses into the authenticated state. The optimistic cached
+ * state and the fresh restore result are both authenticated, so collectors that only need the
+ * sign-in edge do not run their work twice.
+ */
+fun Flow<SessionState>.signedInTransitions(): Flow<Unit> = map {
+	it is SessionState.Authenticated
+}
+	.distinctUntilChanged()
+	.filter { it }
+	.map { }

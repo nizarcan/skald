@@ -7,8 +7,10 @@
 package ncan.skald.domain.model
 
 import androidx.compose.runtime.Immutable
+import kotlinx.serialization.Serializable
 
 @Immutable
+@Serializable
 data class DomainUser(
 	val username: String,
 	val email: String? = null,
