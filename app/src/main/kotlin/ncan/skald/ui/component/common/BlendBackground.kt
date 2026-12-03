@@ -41,6 +41,7 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import org.koin.compose.koinInject
 import org.koin.core.qualifier.named
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.util.PlatformLayerComposable
 import ncan.skald.util.backwardsCompatibleBlur
@@ -94,6 +95,7 @@ fun BlendBackground(
 	val staticImageLoader = koinInject<ImageLoader>(named("static"))
 	val sessionManager = koinInject<SessionManager>()
 	val accountStore = koinInject<ncan.skald.domain.accounts.AccountStore>()
+	val accountSession = koinInject<AccountSession>()
 
 	PlatformLayerComposable(
 		modifier = modifier
@@ -113,9 +115,9 @@ fun BlendBackground(
 					.data(targetCoverArtId?.let { sessionManager.getCoverArtUrl(it) })
 					.size(ART_SIZE_PX, ART_SIZE_PX)
 					.memoryCacheKey(
-						targetCoverArtId?.let { "${accountStore.coverCacheKey(it)}_static_$ART_SIZE_PX" }
+						targetCoverArtId?.let { "${accountStore.coverCacheKey(accountSession.accountId, it)}_static_$ART_SIZE_PX" }
 					)
-					.diskCacheKey(targetCoverArtId?.let { accountStore.coverCacheKey(it) })
+					.diskCacheKey(targetCoverArtId?.let { accountStore.coverCacheKey(accountSession.accountId, it) })
 					.diskCachePolicy(CachePolicy.ENABLED)
 					.memoryCachePolicy(CachePolicy.ENABLED)
 					.build()

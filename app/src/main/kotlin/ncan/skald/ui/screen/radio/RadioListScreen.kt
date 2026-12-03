@@ -57,7 +57,7 @@ import ncan.skald.ui.component.layout.RootTopBar
 import ncan.skald.ui.component.sheet.RadioSheet
 import ncan.skald.ui.component.snackbar.ErrorSnackBar
 import ncan.skald.ui.core.UiState
-import ncan.skald.ui.navigation.PersistentViewModelStoreOwner
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.ui.screen.radio.component.RadioListScreenCard
 import ncan.skald.ui.screen.radio.component.RadioListScreenCardPlaceholder
 import ncan.skald.ui.screen.radio.dialog.RadioCreateDialog
@@ -75,7 +75,7 @@ fun RadioListScreen(
 		viewModelStoreOwner = if (nested) {
 			LocalViewModelStoreOwner.current!!
 		} else {
-			koinInject<PersistentViewModelStoreOwner>()
+			koinInject<AccountSession>()
 		}
 	)
 	val player = koinInject<PlayerRepository>()

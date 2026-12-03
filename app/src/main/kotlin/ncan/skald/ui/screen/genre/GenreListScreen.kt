@@ -43,7 +43,7 @@ import ncan.skald.ui.component.layout.RootBottomBar
 import ncan.skald.ui.component.layout.RootTopBar
 import ncan.skald.ui.component.snackbar.ErrorSnackBar
 import ncan.skald.ui.core.UiState
-import ncan.skald.ui.navigation.PersistentViewModelStoreOwner
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.ui.screen.genre.component.GenreListScreenCard
 import ncan.skald.ui.screen.genre.component.GenreListScreenCardPlaceholder
 import ncan.skald.ui.screen.genre.viewmodel.GenreListViewModel
@@ -59,7 +59,7 @@ fun GenreListScreen(
 		viewModelStoreOwner = if (nested) {
 			LocalViewModelStoreOwner.current!!
 		} else {
-			koinInject<PersistentViewModelStoreOwner>()
+			koinInject<AccountSession>()
 		}
 	)
 	val genresState by viewModel.uiState.collectAsStateWithLifecycle()

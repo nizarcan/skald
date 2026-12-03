@@ -10,7 +10,7 @@ import ncan.skald.domain.server.MusicServer
 import ncan.skald.domain.server.MusicServerFactory
 import ncan.skald.domain.server.ServerCredentials
 import ncan.skald.domain.server.ServerException
-import ncan.skald.preferences.PreferenceManager
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.util.network.SkaldDnsResolver
 import ncan.skald.util.network.buildKtorEngine
 import ncan.skald.util.network.createOkHttpClient
@@ -18,7 +18,7 @@ import ncan.skald.util.network.getProxyUrlOrNull
 import java.util.concurrent.TimeUnit
 
 class AudiobookshelfMusicServerFactory(
-	private val preferenceManager: PreferenceManager,
+	private val accountPreferences: AccountPreferences,
 	private val dnsResolver: SkaldDnsResolver
 ) : MusicServerFactory {
 
@@ -50,8 +50,8 @@ class AudiobookshelfMusicServerFactory(
 
 	private fun buildEngine() = buildKtorEngine(
 		createOkHttpClient(
-			proxyUrl = preferenceManager.proxyUrl.getProxyUrlOrNull(),
-			trustAllCerts = preferenceManager.dangerousSslNoopEnabled,
+			proxyUrl = accountPreferences.proxyUrl.getProxyUrlOrNull(),
+			trustAllCerts = accountPreferences.dangerousSslNoopEnabled,
 			dnsResolver
 		).newBuilder()
 			// the playback session endpoint can be slow on a busy server

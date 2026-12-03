@@ -9,7 +9,7 @@ package ncan.skald.domain.sync
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import ncan.skald.preferences.PreferenceManager
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.manager.session.SessionState
 import ncan.skald.domain.repository.DbRepository
@@ -21,7 +21,7 @@ import kotlin.time.Instant
 class SyncCoordinator(
 	private val repository: DbRepository,
 	private val actionProcessor: SyncActionProcessor,
-	private val preferenceManager: PreferenceManager,
+	private val accountPreferences: AccountPreferences,
 	private val sessionManager: SessionManager
 ) {
 	private val mutex = Mutex()
@@ -31,9 +31,9 @@ class SyncCoordinator(
 		get() = sessionManager.sessionState.value is SessionState.Authenticated
 
 	fun isFullSyncDue(force: Boolean = false): Boolean {
-		return force || preferenceManager.lastFullSyncTime <= 0L ||
+		return force || accountPreferences.lastFullSyncTime <= 0L ||
 			Clock.System.now() - Instant.fromEpochMilliseconds(
-			preferenceManager.lastFullSyncTime
+			accountPreferences.lastFullSyncTime
 		) > fullSyncThreshold
 	}
 
@@ -53,7 +53,7 @@ class SyncCoordinator(
 
 		val result = repository.syncEverything(onProgress)
 		result.onSuccess {
-			preferenceManager.lastFullSyncTime = Clock.System.now().toEpochMilliseconds()
+			accountPreferences.lastFullSyncTime = Clock.System.now().toEpochMilliseconds()
 			Logger.i("SyncCoordinator", "Full library sync complete.")
 		}.onFailure {
 			if (it is CancellationException) throw it

@@ -17,6 +17,7 @@ import ncan.skald.discord.uploader.FreeImageHostUploader
 import ncan.skald.discord.uploader.ImgBbUploader
 import ncan.skald.discord.uploader.catbox.CatboxUploader
 import ncan.skald.discord.uploader.catbox.LitterboxUploader
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.model.settings.CoverArtHost
@@ -28,12 +29,13 @@ import kotlin.time.Duration.Companion.seconds
 class CoverArtUploadManager(
 	private val sessionManager: SessionManager,
 	private val preferenceManager: PreferenceManager,
+	private val accountPreferences: AccountPreferences,
 	private val settings: Settings,
 	dnsResolver: SkaldDnsResolver
-) {
+) : AutoCloseable {
 	private val client = createHttpClient(
-		trustAllCerts = preferenceManager.dangerousSslNoopEnabled,
-		proxyUrl = preferenceManager.proxyUrl,
+		trustAllCerts = accountPreferences.dangerousSslNoopEnabled,
+		proxyUrl = accountPreferences.proxyUrl,
 		dnsResolver = dnsResolver
 	)
 	private val mutex = Mutex()
@@ -122,5 +124,9 @@ class CoverArtUploadManager(
 
 	private fun writeCache(cache: Map<String, CachedCover>) {
 		settings.putString(CACHE_KEY, json.encodeToString(cache))
+	}
+
+	override fun close() {
+		runCatching { client.close() }
 	}
 }

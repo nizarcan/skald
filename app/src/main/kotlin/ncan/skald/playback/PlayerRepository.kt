@@ -17,6 +17,7 @@ import androidx.media3.session.MediaController
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ncan.skald.R
 import ncan.skald.database.dao.AlbumDao
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.manager.playback.AudioGainManager
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.manager.session.DownloadManager
@@ -81,8 +83,9 @@ class PlayerRepository(
 	private val streamCacheManager: StreamCacheManager,
 	private val connectivityManager: ConnectivityManager,
 	private val progressRepository: ProgressRepository,
-	private val audiobookChapterRepository: AudiobookChapterRepository
-) {
+	private val audiobookChapterRepository: AudiobookChapterRepository,
+	accountSession: AccountSession
+) : AutoCloseable {
 	private val _uiState = MutableStateFlow(PlayerUiState())
 	val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
@@ -137,8 +140,15 @@ class PlayerRepository(
 	}
 
 	init {
+		accountSession.track(this)
 		connectService()
 		observeAudiobookState()
+	}
+
+	override fun close() {
+		runCatching { controller?.pause() }
+		runCatching { MediaController.releaseFuture(controllerFuture) }
+		runCatching { scope.cancel() }
 	}
 
 	private fun observeAudiobookState() = launch {

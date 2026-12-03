@@ -57,7 +57,7 @@ import ncan.skald.ui.component.layout.PullToRefreshBox
 import ncan.skald.ui.component.layout.RootBottomBar
 import ncan.skald.ui.component.layout.RootTopBar
 import ncan.skald.ui.core.UiState
-import ncan.skald.ui.navigation.PersistentViewModelStoreOwner
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.ui.screen.song.component.SongListScreenItem
 import ncan.skald.ui.screen.song.component.SongListScreenSortButton
 import ncan.skald.ui.screen.song.viewmodel.SongListViewModel
@@ -75,7 +75,7 @@ fun SongListScreen(
 		viewModelStoreOwner = if (nested) {
 			LocalViewModelStoreOwner.current!!
 		} else {
-			koinInject<PersistentViewModelStoreOwner>()
+			koinInject<AccountSession>()
 		}
 	)
 	val preferenceManager = koinInject<PreferenceManager>()

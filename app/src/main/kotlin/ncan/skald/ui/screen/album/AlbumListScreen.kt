@@ -59,7 +59,7 @@ import ncan.skald.ui.component.layout.RootTopBar
 import ncan.skald.ui.component.layout.artGridPlaceholder
 import ncan.skald.ui.component.snackbar.ErrorSnackBar
 import ncan.skald.ui.core.UiState
-import ncan.skald.ui.navigation.PersistentViewModelStoreOwner
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.ui.screen.album.component.AlbumListScreenGridItem
 import ncan.skald.ui.screen.album.component.AlbumListScreenListItem
 import ncan.skald.ui.screen.album.component.AlbumListScreenSortButton
@@ -81,7 +81,7 @@ fun AlbumListScreen(
 		viewModelStoreOwner = if (nested) {
 			LocalViewModelStoreOwner.current!!
 		} else {
-			koinInject<PersistentViewModelStoreOwner>()
+			koinInject<AccountSession>()
 		}
 	)
 	val player = koinInject<PlayerRepository>()

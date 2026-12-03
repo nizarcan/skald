@@ -39,7 +39,7 @@ import ncan.skald.playback.PlayerRepository
 import ncan.skald.ui.component.common.ErrorBox
 import ncan.skald.ui.component.layout.SheetScaffold
 import ncan.skald.ui.core.UiState
-import ncan.skald.ui.navigation.PersistentViewModelStoreOwner
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.ui.navigation.Screen
 import ncan.skald.ui.screen.lyrics.component.LyricsScreenContent
 import ncan.skald.ui.screen.lyrics.component.LyricsScreenLoadingView
@@ -62,7 +62,7 @@ fun LyricsScreen(
 	val viewModel = koinViewModel<LyricsScreenViewModel>(
 		key = song?.id,
 		parameters = { parametersOf(song?.id) },
-		viewModelStoreOwner = koinInject<PersistentViewModelStoreOwner>()
+		viewModelStoreOwner = koinInject<AccountSession>()
 	)
 	val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
 

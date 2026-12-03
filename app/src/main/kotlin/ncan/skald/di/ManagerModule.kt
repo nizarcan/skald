@@ -11,18 +11,24 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.extractor.metadata.icy.IcyHeaders
+import org.koin.core.module.dsl.scopedOf
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
+import org.koin.dsl.onClose
 import ncan.skald.discord.CoverArtUploadManager
 import ncan.skald.domain.accounts.AccountManager
+import ncan.skald.domain.accounts.AccountSession
+import ncan.skald.domain.accounts.AccountSessions
 import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.domain.download.DownloadProcessor
 import ncan.skald.domain.manager.playback.AudioGainManager
 import ncan.skald.domain.manager.playback.EqualizerManager
 import ncan.skald.domain.manager.playback.SleepTimerManager
+import ncan.skald.playback.exoplayer.impl.cache.StreamCache
 import ncan.skald.playback.exoplayer.impl.cache.StreamCacheManager
 import ncan.skald.domain.manager.runtime.NotificationManager
 import ncan.skald.domain.manager.runtime.PermissionManager
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.manager.runtime.StorageManager
 import ncan.skald.domain.manager.session.connectivity.ConnectivityManager
@@ -52,90 +58,122 @@ import ncan.skald.util.network.createOkHttpClient
 import ncan.skald.util.network.getProxyUrlOrNull
 
 val managerModule = module {
+	// process wide managers: no account state, or state that must survive a switch
 	singleOf(::AccountManager)
 	singleOf(::AppIconManager)
-	singleOf(::AudioGainManager)
 	singleOf(::ConnectivityManager)
-	singleOf(::CoverArtUploadManager)
-	singleOf(::DownloadManager)
-	singleOf(::DownloadProcessor)
 	singleOf(::EqualizerManager)
 	singleOf(::LinkManager)
 	singleOf(::LogManager)
-	singleOf(::LoginManager)
 	singleOf(::NotificationManager)
 	singleOf(::PermissionManager)
-	single {
-		val accountStore = get<AccountStore>()
-		PreferenceManager(
-			settings = get(),
-			accountKeyPrefix = accountStore.preferenceKeyPrefix(accountStore.activeAccountId)
-		)
-	}
-	singleOf(::ReachabilityFlow)
-	singleOf(::SessionManager)
 	singleOf(::ShareManager)
-	singleOf(::SleepTimerManager)
 	singleOf(::SnackBarManager)
-	singleOf(::StorageManager)
-	singleOf(::StreamCacheManager)
-	singleOf(::AudiobookshelfMusicServerFactory)
-	singleOf(::JellyfinMusicServerFactory)
-	singleOf(::NavidromeMusicServerFactory)
-	singleOf(::SubsonicMusicServerFactory)
-	single<MusicServerFactory> {
-		MultipleMusicServerFactory(
-			navidromeFactory = get(),
-			subsonicFactory = get(),
-			jellyfinFactory = get(),
-			audiobookshelfFactory = get()
-		)
-	}
-	singleOf(::SyncActionProcessor)
-	singleOf(::SyncCoordinator)
-	single(createdAtStart = true) {
-		SyncManager(
-			context = get(),
-			syncDao = get(),
-			albumDao = get(),
-			sessionManager = get(),
-			preferenceManager = get(),
-			progressRepository = get()
-		)
-	}
-	single<() -> DataSource.Factory> {
-		val preferenceManager: PreferenceManager = get()
-		val dnsResolver = get<SkaldDnsResolver>()
+	singleOf(::CoilCaches)
+	singleOf(::StreamCache)
 
-		@OptIn(UnstableApi::class)
-		val provider: () -> DataSource.Factory = {
-			// TODO: figure out why KtorDataSource causes #650
-			OkHttpDataSource.Factory(
-				createOkHttpClient(
-					proxyUrl = preferenceManager.proxyUrl.getProxyUrlOrNull(),
-					trustAllCerts = preferenceManager.dangerousSslNoopEnabled,
-					dnsResolver,
-					customHeaders = preferenceManager.customHeadersMap()
-				)
-			).setDefaultRequestProperties(
-				mapOf(
-					IcyHeaders.REQUEST_HEADER_ENABLE_METADATA_NAME to
-						IcyHeaders.REQUEST_HEADER_ENABLE_METADATA_VALUE
-				)
+	single {
+		AccountSessions(
+			koin = getKoin(),
+			accountStore = get()
+		)
+	}
+	single {
+		PreferenceManager(settings = get())
+	}
+
+	scope<AccountSession> {
+		scoped {
+			AccountPreferences(
+				settings = get(),
+				accountKeyPrefix = get<AccountStore>()
+					.preferenceKeyPrefix(get<AccountSession>().accountId)
 			)
 		}
-		provider
+		scopedOf(::AudioGainManager)
+		scoped { get<AccountSession>().track(CoverArtUploadManager(get(), get(), get(), get(), get())) }
+			.onClose { it?.close() }
+		scoped {
+			get<AccountSession>().track(
+				DownloadManager(
+					downloadDao = get(),
+					songDao = get(),
+					storageManager = get(),
+					notificationManager = get(),
+					sessionManager = get(),
+					context = get()
+				)
+			)
+		}.onClose { it?.close() }
+		scopedOf(::DownloadProcessor).onClose { it?.close() }
+		scopedOf(::LoginManager)
+		scopedOf(::ReachabilityFlow).onClose { it?.close() }
+		scopedOf(::SessionManager).onClose { it?.close() }
+		scopedOf(::SleepTimerManager).onClose { it?.close() }
+		scopedOf(::StorageManager)
+		scopedOf(::StreamCacheManager)
+		scopedOf(::AudiobookshelfMusicServerFactory)
+		scopedOf(::JellyfinMusicServerFactory)
+		scopedOf(::NavidromeMusicServerFactory)
+		scopedOf(::SubsonicMusicServerFactory)
+		scoped<MusicServerFactory> {
+			MultipleMusicServerFactory(
+				navidromeFactory = get(),
+				subsonicFactory = get(),
+				jellyfinFactory = get(),
+				audiobookshelfFactory = get()
+			)
+		}
+		scopedOf(::SyncActionProcessor)
+		scopedOf(::SyncCoordinator)
+		scoped {
+			get<AccountSession>().track(
+				SyncManager(
+					context = get(),
+					syncDao = get(),
+					albumDao = get(),
+					sessionManager = get(),
+					accountPreferences = get(),
+					preferenceManager = get(),
+					progressRepository = get()
+				)
+			)
+		}.onClose { it?.close() }
+		scoped<() -> DataSource.Factory> {
+			val accountPreferences: AccountPreferences = get()
+			val dnsResolver = get<SkaldDnsResolver>()
+
+			@OptIn(UnstableApi::class)
+			val provider: () -> DataSource.Factory = {
+				// TODO: figure out why KtorDataSource causes #650
+				OkHttpDataSource.Factory(
+					createOkHttpClient(
+						proxyUrl = accountPreferences.proxyUrl.getProxyUrlOrNull(),
+						trustAllCerts = accountPreferences.dangerousSslNoopEnabled,
+						dnsResolver,
+						customHeaders = accountPreferences.customHeadersMap()
+					)
+				).setDefaultRequestProperties(
+					mapOf(
+						IcyHeaders.REQUEST_HEADER_ENABLE_METADATA_NAME to
+							IcyHeaders.REQUEST_HEADER_ENABLE_METADATA_VALUE
+					)
+				)
+			}
+			provider
+		}
+		scoped {
+			SkaldDataSourceFactory(
+				downloadManager = get(),
+				sessionManager = get(),
+				streamCacheManager = get(),
+				preferenceManager = get(),
+				connectivityManager = get(),
+				upstreamFactoryProvider = get()
+			)
+		}
+		scopedOf(::AndroidAutoLibrary)
+		scopedOf(::SkaldDnsResolver).onClose { it?.close() }
+		scopedOf(::ExoStateHolder).onClose { it?.close() }
 	}
-	single {
-		SkaldDataSourceFactory(
-			downloadManager = get(),
-			sessionManager = get(),
-			streamCacheManager = get(),
-			preferenceManager = get(),
-			connectivityManager = get(),
-			upstreamFactoryProvider = get()
-		)
-	}
-	singleOf(::AndroidAutoLibrary)
-	singleOf(::ExoStateHolder)
 }

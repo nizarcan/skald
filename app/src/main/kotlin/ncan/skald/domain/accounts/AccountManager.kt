@@ -11,9 +11,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import ncan.skald.domain.manager.runtime.StorageManager
 import ncan.skald.domain.manager.session.DownloadManager
-import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.manager.session.SyncManager
 import ncan.skald.domain.repository.PlayerStateRepository
 import ncan.skald.playback.PlayerRepository
@@ -21,19 +21,16 @@ import ncan.skald.playback.exoplayer.ExoStateHolder
 import ncan.skald.util.Logger
 
 /**
- * Orchestrates the two operations that span most of the app: switching the active account (which
- * restarts the process) and removing an account (credentials, database, files, player state).
+ * Orchestrates the two operations that span most of the app: switching the active account and
+ * removing an account (credentials, database, files, player state).
+ *
+ * Everything account specific is resolved from the current [AccountSession]'s scope; this class
+ * itself is global.
  */
 class AccountManager(
 	private val context: Context,
 	private val accountStore: AccountStore,
-	private val sessionManager: SessionManager,
-	private val syncManager: SyncManager,
-	private val downloadManager: DownloadManager,
-	private val playerRepository: PlayerRepository,
-	private val stateHolder: ExoStateHolder,
-	private val storageManager: StorageManager,
-	private val playerStateRepository: PlayerStateRepository,
+	private val accountSessions: AccountSessions,
 	private val appRestarter: AppRestarter
 ) {
 	private companion object {
@@ -42,24 +39,18 @@ class AccountManager(
 
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-	/**
-	 * 1. pause and save the current position, flushing an open Audiobookshelf listening session
-	 * 2. stop sync and downloads
-	 * 3. write the new active account
-	 * 4. relaunch the activity with a clear task and end the process
-	 */
 	fun switchTo(accountId: String) {
-		if (accountId == accountStore.activeAccountId) return
-
 		scope.launch {
-			runCatching {
-				playerRepository.prepareForAccountSwitch()
-				stateHolder.flushAudiobookProgress()
-			}.onFailure { Logger.e(TAG, "Could not save playback before switching", it) }
-
-			syncManager.stopPeriodicSyncAndWait()
-			runCatching { downloadManager.cancelAllActiveDownloadsAndWait() }
-				.onFailure { Logger.e(TAG, "Could not cancel downloads before switching", it) }
+			// kept on the old path until the in-process switch lands
+			val session = accountSessions.current.value
+			runCatching { session.createdOrNull(PlayerRepository::class)?.prepareForAccountSwitch() }
+			runCatching { session.createdOrNull(ExoStateHolder::class)?.flushAudiobookProgress() }
+			withTimeoutOrNull(1_500) {
+				session.createdOrNull(SyncManager::class)?.stopPeriodicSyncAndWait()
+			}
+			withTimeoutOrNull(1_500) {
+				session.createdOrNull(DownloadManager::class)?.cancelAllActiveDownloadsAndWait()
+			}
 
 			accountStore.setActiveAccountId(accountId)
 			appRestarter.restart()
@@ -68,38 +59,28 @@ class AccountManager(
 
 	fun removeAccount(account: Account) {
 		scope.launch {
-			val wasActive = account.id == accountStore.activeAccountId
+			val old = accountSessions.current.value
+			val wasActive = account.id == old.accountId
 
 			if (wasActive) {
-				runCatching {
-					playerRepository.prepareForAccountSwitch()
-					stateHolder.flushAudiobookProgress()
-				}.onFailure { Logger.e(TAG, "Could not save playback before removing", it) }
-
-				syncManager.stopPeriodicSyncAndWait()
-				runCatching { downloadManager.cancelAllActiveDownloadsAndWait() }
-					.onFailure { Logger.e(TAG, "Could not cancel downloads before removing", it) }
+				accountSessions.switchTo(accountStore.nextActiveAccount(account.id)?.id)
+				accountSessions.awaitReleased(old)
 			}
 
-			val nextActive = accountStore.remove(account.id)
+			accountStore.remove(account.id)
 			accountStore.removeAccountKeys(account.id)
-			playerStateRepository.clear(account.id)
-			storageManager.deleteAccountStorage(account.id)
+
+			val session = accountSessions.current.value
+			runCatching { session.scope.get<PlayerStateRepository>().clear(account.id) }
+				.onFailure { Logger.e(TAG, "Could not clear player state", it) }
+			runCatching { session.scope.get<StorageManager>().deleteAccountStorage(account.id) }
+				.onFailure { Logger.e(TAG, "Could not delete account storage", it) }
+
 			val databaseName = AccountFiles.databaseName(account.id)
 			context.deleteDatabase(databaseName)
 			java.io.File(context.getDatabasePath(databaseName).path + ".lck").delete()
 
 			Logger.i(TAG, "Removed account ${account.id}")
-
-			if (wasActive) {
-				if (nextActive != null) {
-					appRestarter.restart()
-				} else {
-					// nothing left to show: drop the session in place and let the app open Login
-					sessionManager.clearCredentials(account.id)
-					sessionManager.markUnauthenticated()
-				}
-			}
 		}
 	}
 

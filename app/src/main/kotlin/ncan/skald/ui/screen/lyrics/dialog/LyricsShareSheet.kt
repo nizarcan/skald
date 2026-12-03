@@ -75,6 +75,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import ncan.skald.R
 import ncan.skald.designsystem.theme.blue
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.designsystem.theme.defaultFont
 import ncan.skald.designsystem.theme.pink
 import ncan.skald.designsystem.theme.positive
@@ -113,10 +114,11 @@ fun LyricsShareSheet(
 	val imageLoader = koinInject<ImageLoader>()
 	val sessionManager = koinInject<SessionManager>()
 	val accountStore = koinInject<ncan.skald.domain.accounts.AccountStore>()
+	val accountSession = koinInject<AccountSession>()
 	val model = remember(song.coverArtId) {
 		ImageRequest.Builder(coilPlatformContext)
 			.data(song.coverArtId?.let { sessionManager.getCoverArtUrl(it) })
-			.diskCacheKey(song.coverArtId?.let { accountStore.coverCacheKey(it) })
+			.diskCacheKey(song.coverArtId?.let { accountStore.coverCacheKey(accountSession.accountId, it) })
 			.diskCachePolicy(CachePolicy.ENABLED)
 			.build()
 	}

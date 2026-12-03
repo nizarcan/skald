@@ -51,7 +51,7 @@ import ncan.skald.ui.component.layout.RootTopBar
 import ncan.skald.ui.component.sheet.ArtistSheet
 import ncan.skald.ui.component.snackbar.ErrorSnackBar
 import ncan.skald.ui.core.UiState
-import ncan.skald.ui.navigation.PersistentViewModelStoreOwner
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.ui.navigation.Screen
 import ncan.skald.ui.screen.artist.component.ArtistListScreenContent
 import ncan.skald.ui.screen.artist.component.ArtistListScreenSortButton
@@ -73,7 +73,7 @@ fun ArtistListScreen(
 		viewModelStoreOwner = if (nested) {
 			LocalViewModelStoreOwner.current!!
 		} else {
-			koinInject<PersistentViewModelStoreOwner>()
+			koinInject<AccountSession>()
 		}
 	)
 	val state by viewModel.uiState.collectAsStateWithLifecycle()

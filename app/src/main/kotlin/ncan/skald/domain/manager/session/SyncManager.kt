@@ -25,6 +25,7 @@ import androidx.work.workDataOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +41,7 @@ import ncan.skald.database.entity.ProgressSyncContent
 import ncan.skald.database.entity.SyncActionEntity
 import ncan.skald.database.entity.SyncActionType
 import ncan.skald.domain.repository.ProgressRepository
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.ui.core.SyncUiState
 import ncan.skald.util.Logger
@@ -63,26 +65,27 @@ class SyncManager(
 	private val syncDao: SyncActionDao,
 	private val albumDao: AlbumDao,
 	private val sessionManager: SessionManager,
+	private val accountPreferences: AccountPreferences,
 	private val preferenceManager: PreferenceManager,
 	private val progressRepository: ProgressRepository,
-) {
+) : AutoCloseable {
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 	private val workManager = WorkManager.getInstance(context)
+
+	private val lifecycleObserver = object : DefaultLifecycleObserver {
+		override fun onStart(owner: LifecycleOwner) {
+			scope.launch {
+				runCatching { progressRepository.refreshFromServer() }
+			}
+		}
+	}
 
 	val syncUiState: StateFlow<SyncUiState>
 		field = MutableStateFlow<SyncUiState>(SyncUiState.Idle)
 
 	init {
 		// keep the continue-listening shelf fresh when the app comes back to the foreground
-		ProcessLifecycleOwner.get().lifecycle.addObserver(
-			object : DefaultLifecycleObserver {
-				override fun onStart(owner: LifecycleOwner) {
-					scope.launch {
-						runCatching { progressRepository.refreshFromServer() }
-					}
-				}
-			}
-		)
+		ProcessLifecycleOwner.get().lifecycle.addObserver(lifecycleObserver)
 
 		scope.launch {
 			sessionManager.sessionState
@@ -130,6 +133,13 @@ class SyncManager(
 		initialValue = SyncState()
 	)
 
+	override fun close() {
+		runCatching {
+			ProcessLifecycleOwner.get().lifecycle.removeObserver(lifecycleObserver)
+		}
+		scope.cancel()
+	}
+
 	fun startPeriodicSync(syncImmediately: Boolean = true) {
 		if (sessionManager.sessionState.value !is SessionState.Authenticated) return
 
@@ -138,7 +148,7 @@ class SyncManager(
 		if (!syncImmediately) return
 
 		scope.launch {
-			if (albumDao.getAlbumCount() == 0 || preferenceManager.lastFullSyncTime <= 0L) {
+			if (albumDao.getAlbumCount() == 0 || accountPreferences.lastFullSyncTime <= 0L) {
 				Logger.i("SyncManager", "Syncing now because we haven't synced before")
 				enqueueManualSync(
 					force = false,
@@ -182,7 +192,7 @@ class SyncManager(
 		if (sessionManager.sessionState.value !is SessionState.Authenticated) return
 
 		schedulePeriodicWork()
-		preferenceManager.lastFullSyncTime = 0
+		accountPreferences.lastFullSyncTime = 0
 		enqueueManualSync(force = true)
 	}
 

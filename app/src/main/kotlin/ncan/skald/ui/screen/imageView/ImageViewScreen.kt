@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import ncan.skald.di.LocalNavStack
 import ncan.skald.di.LocalSharedTransitionScope
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.ui.component.common.CoverArt
 import ncan.skald.ui.screen.imageView.component.ImageViewScreenTopBar
@@ -78,6 +79,7 @@ fun ImageViewScreen(
 
 	val sessionManager = koinInject<SessionManager>()
 	val accountStore = koinInject<ncan.skald.domain.accounts.AccountStore>()
+	val accountSession = koinInject<AccountSession>()
 	val coverArtUri = remember(coverArtId) {
 		sessionManager.getCoverArtUrl(coverArtId)
 	}
@@ -85,7 +87,7 @@ fun ImageViewScreen(
 	val coilPlatformContext = LocalCoilPlatformContext.current
 	val loader = koinInject<ImageLoader>()
 	val model = remember(coverArtUri) {
-		val cacheKey = accountStore.coverCacheKey(coverArtId)
+		val cacheKey = accountStore.coverCacheKey(accountSession.accountId, coverArtId)
 		ImageRequest.Builder(coilPlatformContext)
 			.data(coverArtUri)
 			.memoryCacheKey(cacheKey)

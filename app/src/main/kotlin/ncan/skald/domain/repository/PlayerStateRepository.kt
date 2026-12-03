@@ -14,14 +14,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import ncan.skald.domain.accounts.AccountFiles
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.ui.core.PlayerUiState
 import ncan.skald.util.Logger
 
 class PlayerStateRepository(
 	private val preferences: DataStore<Preferences>,
-	private val accountStore: AccountStore
+	private val accountStore: AccountStore,
+	accountSession: AccountSession
 ) {
+	private val fixedAccountId = accountSession.accountId
 	private val json = Json {
 		ignoreUnknownKeys = true
 	}
@@ -31,7 +34,7 @@ class PlayerStateRepository(
 	)
 
 	suspend fun getState(): PlayerUiState {
-		val accountId = accountStore.activeAccountId ?: return PlayerUiState()
+		val accountId = fixedAccountId ?: return PlayerUiState()
 		val key = stateKey(accountId)
 
 		val prefs = preferences.data.first()
@@ -66,7 +69,7 @@ class PlayerStateRepository(
 		if (accountStore.legacyPlayerStateOwner() == accountId) prefs[LEGACY_STATE] else null
 
 	suspend fun setState(value: PlayerUiState) {
-		val accountId = accountStore.activeAccountId ?: return
+		val accountId = fixedAccountId ?: return
 		try {
 			preferences.edit { it[stateKey(accountId)] = json.encodeToString(value) }
 		} catch (ex: SerializationException) {

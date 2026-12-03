@@ -40,7 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
 import ncan.skald.R
-import ncan.skald.preferences.PreferenceManager
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.ui.component.common.ContentUnavailable
 import ncan.skald.ui.component.dialog.AlertDialog
@@ -56,14 +56,14 @@ import ncan.skald.ui.screen.settings.component.SettingsGroupDefaults
 @Composable
 fun SettingsAlternativeAddressesScreen() {
 	val sessionManager = koinInject<SessionManager>()
-	val preferenceManager = koinInject<PreferenceManager>()
+	val accountPreferences = koinInject<AccountPreferences>()
 
 	val alternativeAddresses = remember {
-		preferenceManager.alternateServerAddresses.toMutableStateList()
+		accountPreferences.alternateServerAddresses.toMutableStateList()
 	}
 
 	val update = {
-		preferenceManager.alternateServerAddresses = alternativeAddresses.filterNot { it.isBlank() }
+		accountPreferences.alternateServerAddresses = alternativeAddresses.filterNot { it.isBlank() }
 		sessionManager.refreshClient()
 	}
 

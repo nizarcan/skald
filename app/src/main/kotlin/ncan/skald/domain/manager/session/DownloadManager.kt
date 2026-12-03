@@ -20,6 +20,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,7 +53,7 @@ class DownloadManager(
 	private val notificationManager: NotificationManager,
 	private val sessionManager: SessionManager,
 	context: Context
-) {
+) : AutoCloseable {
 	private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 	private val workManager = WorkManager.getInstance(context)
 
@@ -107,6 +108,10 @@ class DownloadManager(
 					}
 				}
 		}
+	}
+
+	override fun close() {
+		scope.cancel()
 	}
 
 	suspend fun getDownloadedFilePath(songId: String): String? {

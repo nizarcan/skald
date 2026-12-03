@@ -15,7 +15,7 @@ import io.ktor.utils.io.jvm.javaio.copyTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ncan.skald.domain.accounts.AccountFiles
-import ncan.skald.domain.accounts.AccountStore
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.model.settings.DownloadStorage
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.util.xxHash32
@@ -26,7 +26,7 @@ import java.util.UUID
 class StorageManager(
 	private val context: Context,
 	private val preferenceManager: PreferenceManager,
-	private val accountStore: AccountStore
+	accountSession: AccountSession
 ) {
 	private data class HashResult(
 		val parentDirectory: Pair<String, String>,
@@ -35,13 +35,13 @@ class StorageManager(
 
 	private val dispatcher = Dispatchers.IO
 
-	private fun activeAccountId(): String = accountStore.activeAccountId.orEmpty()
+	private val accountId = accountSession.accountId.orEmpty()
 
 	private fun internalDownloadDir(): File =
-		File(context.filesDir, AccountFiles.downloadsDirName(activeAccountId()))
+		File(context.filesDir, AccountFiles.downloadsDirName(accountId))
 
 	private fun coverArtDir(): File =
-		File(context.filesDir, AccountFiles.coversDirName(activeAccountId()))
+		File(context.filesDir, AccountFiles.coversDirName(accountId))
 
 	private fun coverArtPath(coverArtId: String): File {
 		val hash = coverArtId.xxHash32() + ("$coverArtId|cover").xxHash32() // Yeh
@@ -95,7 +95,7 @@ class StorageManager(
 						Environment.getExternalStorageState(dir) == Environment.MEDIA_MOUNTED
 				}.getOrDefault(false)
 			}
-			.map { File(it, AccountFiles.downloadsDirName(activeAccountId())) }
+			.map { File(it, AccountFiles.downloadsDirName(accountId)) }
 
 	fun externalDownloadDir(): File? = externalDownloadDirs().firstOrNull()
 

@@ -47,7 +47,7 @@ import ncan.skald.ui.component.layout.NestedTopBar
 import ncan.skald.ui.component.layout.PullToRefreshBox
 import ncan.skald.ui.component.layout.RootBottomBar
 import ncan.skald.ui.core.UiState
-import ncan.skald.ui.navigation.PersistentViewModelStoreOwner
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.ui.screen.album.viewmodel.AlbumListViewModel
 import ncan.skald.ui.screen.artist.viewmodel.ArtistListViewModel
 import ncan.skald.ui.screen.song.viewmodel.SongListViewModel
@@ -55,7 +55,7 @@ import ncan.skald.ui.screen.starred.component.StarredScreenContent
 
 @Composable
 fun StarredScreen() {
-	val persistentViewModelStoreOwner = koinInject<PersistentViewModelStoreOwner>()
+	val accountSession = koinInject<AccountSession>()
 	val preferenceManager = koinInject<PreferenceManager>()
 
 	val songsViewModel = koinViewModel<SongListViewModel>(
@@ -66,7 +66,7 @@ fun StarredScreen() {
 				setOf(DomainFilter.Starred)
 			)
 		},
-		viewModelStoreOwner = persistentViewModelStoreOwner
+		viewModelStoreOwner = accountSession
 	)
 	val downloadManager = koinInject<DownloadManager>()
 	val songsState by songsViewModel.uiState.collectAsStateWithLifecycle()
@@ -83,7 +83,7 @@ fun StarredScreen() {
 				setOf(DomainFilter.Starred)
 			)
 		},
-		viewModelStoreOwner = persistentViewModelStoreOwner
+		viewModelStoreOwner = accountSession
 	)
 	val albumsState by albumsViewModel.uiState.collectAsStateWithLifecycle()
 	val albumsLazyItems = albumsState.data?.items?.collectAsLazyPagingItems()
@@ -96,7 +96,7 @@ fun StarredScreen() {
 				setOf(DomainFilter.Starred)
 			)
 		},
-		viewModelStoreOwner = persistentViewModelStoreOwner
+		viewModelStoreOwner = accountSession
 	)
 	val artistsState by artistsViewModel.uiState.collectAsStateWithLifecycle()
 	val artistsLazyItems = artistsState.data?.items?.collectAsLazyPagingItems()

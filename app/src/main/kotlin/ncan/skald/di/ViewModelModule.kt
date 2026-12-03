@@ -7,9 +7,11 @@
 package ncan.skald.di
 
 import org.koin.android.ext.koin.androidApplication
+import org.koin.dsl.onClose
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.model.DomainAlbumListType
 import ncan.skald.domain.model.DomainArtistListType
 import ncan.skald.domain.model.DomainFilter
@@ -47,7 +49,8 @@ import ncan.skald.ui.viewmodel.RootViewModel
 import ncan.skald.util.network.SkaldDnsResolver
 
 val viewModelModule = module {
-	single<PlayerRepository> {
+	scope<AccountSession> {
+	scoped<PlayerRepository> {
 		PlayerRepository(
 			application = androidApplication(),
 			stateRepository = get(),
@@ -61,16 +64,17 @@ val viewModelModule = module {
 			streamCacheManager = get(),
 			connectivityManager = get(),
 			progressRepository = get(),
-			audiobookChapterRepository = get()
+			audiobookChapterRepository = get(),
+			accountSession = get()
 		)
-	}
-	single<SkaldDnsResolver> {
+	}.onClose { it?.close() }
+	scoped<SkaldDnsResolver> {
 		SkaldDnsResolver(
-			preferenceManager = get(),
+			accountPreferences = get(),
 			settings = get(),
 			connectivityManager = get()
 		)
-	}
+	}.onClose { it?.close() }
 
 	viewModel { (artistId: String) ->
 		ArtistDetailViewModel(
@@ -182,4 +186,5 @@ val viewModelModule = module {
 	viewModelOf(::StatisticsViewModel)
 	viewModelOf(::ChatViewModel)
 	viewModelOf(::LoginViewModel)
+	}
 }
