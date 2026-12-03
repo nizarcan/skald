@@ -24,7 +24,7 @@ val appModule = module {
 	singleOf(::AppRestarter)
 
 	scope<AccountSession> {
-		scopedOf(::CoilSingleton)
+		scopedOf(::CoilSingleton).onClose { it?.close() }
 		scoped<ImageLoader> {
 			get<CoilSingleton>().coilImageLoader
 		}.onClose { it?.shutdown() }

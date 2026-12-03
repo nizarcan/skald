@@ -12,6 +12,7 @@ import ncan.skald.domain.server.ServerCredentials
 import ncan.skald.domain.server.ShareServer
 import ncan.skald.domain.server.navidrome.api.NavidromeClient
 import ncan.skald.domain.server.subsonic.SubsonicMusicServerFactory
+import okhttp3.OkHttpClient
 import ncan.skald.util.network.SkaldDnsResolver
 import ncan.skald.util.network.buildKtorEngine
 import ncan.skald.util.network.createOkHttpClient
@@ -22,19 +23,20 @@ class NavidromeMusicServerFactory(
 	private val dnsResolver: SkaldDnsResolver
 ) : SubsonicMusicServerFactory(
 	accountPreferences, dnsResolver
-) {
+), AutoCloseable {
+	private val clients = mutableListOf<OkHttpClient>()
+
 	override fun create(baseUrl: String, credentials: ServerCredentials): MusicServer {
 		val server = super.create(baseUrl, credentials)
 		val token = credentials as? ServerCredentials.Token ?: return server
 		val shares = server as? ShareServer ?: return server
 
-		val engine = buildKtorEngine(
-			createOkHttpClient(
-				proxyUrl = accountPreferences.proxyUrl.getProxyUrlOrNull(),
-				trustAllCerts = accountPreferences.dangerousSslNoopEnabled,
-				dnsResolver
-			)
-		)
+		val client = createOkHttpClient(
+			proxyUrl = accountPreferences.proxyUrl.getProxyUrlOrNull(),
+			trustAllCerts = accountPreferences.dangerousSslNoopEnabled,
+			dnsResolver
+		).also { clients += it }
+		val engine = buildKtorEngine(client)
 
 		return NavidromeMusicServer(
 			delegate = server,
@@ -48,5 +50,14 @@ class NavidromeMusicServerFactory(
 			baseUrl = baseUrl,
 			username = token.username
 		)
+	}
+
+	override fun close() {
+		super.close()
+		clients.forEach { client ->
+			runCatching { client.dispatcher.executorService.shutdown() }
+			runCatching { client.connectionPool.evictAll() }
+		}
+		clients.clear()
 	}
 }

@@ -11,6 +11,7 @@ import ncan.skald.domain.server.MusicServerFactory
 import ncan.skald.domain.server.ServerCredentials
 import ncan.skald.domain.server.ServerException
 import ncan.skald.preferences.AccountPreferences
+import okhttp3.OkHttpClient
 import ncan.skald.util.network.SkaldDnsResolver
 import ncan.skald.util.network.buildKtorEngine
 import ncan.skald.util.network.createOkHttpClient
@@ -20,7 +21,8 @@ import java.util.concurrent.TimeUnit
 class AudiobookshelfMusicServerFactory(
 	private val accountPreferences: AccountPreferences,
 	private val dnsResolver: SkaldDnsResolver
-) : MusicServerFactory {
+) : MusicServerFactory, AutoCloseable {
+	private val clients = mutableListOf<OkHttpClient>()
 
 	private companion object {
 		const val ABS_READ_TIMEOUT_SECONDS = 30L
@@ -57,5 +59,14 @@ class AudiobookshelfMusicServerFactory(
 			// the playback session endpoint can be slow on a busy server
 			.readTimeout(ABS_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
 			.build()
+			.also { clients += it }
 	)
+
+	override fun close() {
+		clients.forEach { client ->
+			runCatching { client.dispatcher.executorService.shutdown() }
+			runCatching { client.connectionPool.evictAll() }
+		}
+		clients.clear()
+	}
 }
