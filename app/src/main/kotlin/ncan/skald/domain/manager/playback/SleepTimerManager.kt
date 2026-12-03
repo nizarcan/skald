@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,7 +33,7 @@ sealed interface SleepTimerMode {
 
 class SleepTimerManager(
 	private val player: PlayerRepository
-) {
+) : AutoCloseable {
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 	private var job: Job? = null
 	private var observerJob: Job? = null
@@ -132,5 +133,11 @@ class SleepTimerManager(
 		observerJob = null
 		remainingSongs = 0
 		_mode.value = SleepTimerMode.Disabled
+	}
+
+	override fun close() {
+		job?.cancel()
+		observerJob?.cancel()
+		scope.cancel()
 	}
 }

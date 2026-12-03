@@ -44,7 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
 import ncan.skald.R
-import ncan.skald.preferences.PreferenceManager
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.playback.exoplayer.ExoStateHolder
 import ncan.skald.ui.component.common.ContentUnavailable
@@ -64,11 +64,11 @@ private data class Header(
 @Composable
 fun SettingsCustomHeadersScreen() {
 	val sessionManager = koinInject<SessionManager>()
-	val preferenceManager = koinInject<PreferenceManager>()
+	val accountPreferences = koinInject<AccountPreferences>()
 	val exoStateHolder = koinInject<ExoStateHolder>()
 
 	val headers = remember {
-		preferenceManager.customHeaders.lines()
+		accountPreferences.customHeaders.lines()
 			.filter { it.contains(":") }
 			.map {
 				val parts = it.split(":", limit = 2)
@@ -78,7 +78,7 @@ fun SettingsCustomHeadersScreen() {
 	}
 
 	val update = {
-		preferenceManager.customHeaders = headers
+		accountPreferences.customHeaders = headers
 			.filter { it.key.isNotBlank() && it.value.isNotBlank() }
 			.joinToString("\n") { "${it.key}:${it.value}" }
 		sessionManager.refreshClient()

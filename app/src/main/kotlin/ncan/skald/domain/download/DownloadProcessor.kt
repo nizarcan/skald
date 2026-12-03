@@ -31,6 +31,7 @@ import ncan.skald.domain.manager.runtime.StorageManager
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.model.DomainSong
 import ncan.skald.domain.repository.LyricsRepository
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.util.Logger
 import ncan.skald.util.network.SkaldDnsResolver
@@ -47,9 +48,10 @@ class DownloadProcessor(
 	private val lyricDao: LyricDao,
 	private val sessionManager: SessionManager,
 	private val preferenceManager: PreferenceManager,
+	accountPreferences: AccountPreferences,
 	dnsResolver: SkaldDnsResolver
-) {
-	private val client = createHttpClientWithPreferences(preferenceManager, dnsResolver).apply {
+) : AutoCloseable {
+	private val client = createHttpClientWithPreferences(accountPreferences, dnsResolver).apply {
 		config {
 			HttpResponseValidator {
 				validateResponse { response ->
@@ -257,5 +259,9 @@ class DownloadProcessor(
 			storageManager.deleteTempFile(finalPath)
 			throw e
 		}
+	}
+
+	override fun close() {
+		runCatching { client.close() }
 	}
 }

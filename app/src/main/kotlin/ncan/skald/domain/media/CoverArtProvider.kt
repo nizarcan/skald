@@ -18,15 +18,17 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import org.koin.android.ext.android.inject
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+import ncan.skald.domain.accounts.AccountSessions
 import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.domain.manager.session.SessionManager
 import java.io.File
 
-class CoverArtProvider : ContentProvider() {
-	private val imageLoader: ImageLoader by inject()
-	private val sessionManager: SessionManager by inject()
-	private val accountStore: AccountStore by inject()
+class CoverArtProvider : ContentProvider(), KoinComponent {
+	// a ContentProvider cannot take constructor dependencies; resolve the current account's
+	// scoped image stack when a request comes in
+	private val sessions: AccountSessions by inject()
 
 	override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
 		require(mode == "r") { "Cover art is read-only" }
@@ -47,9 +49,13 @@ class CoverArtProvider : ContentProvider() {
 
 	private fun renderCover(coverId: String, size: Int): File = runBlocking(Dispatchers.IO) {
 		val context = requireNotNull(context)
+		val session = sessions.current.value
+		val imageLoader = session.scope.get<ImageLoader>()
+		val sessionManager = session.scope.get<SessionManager>()
+		val accountStore = getKoin().get<AccountStore>()
 		val request = ImageRequest.Builder(context)
 			.data(sessionManager.getCoverArtUrl(coverId))
-			.diskCacheKey(accountStore.coverCacheKey(coverId))
+			.diskCacheKey(accountStore.coverCacheKey(session.accountId, coverId))
 			.size(size)
 			.allowHardware(false)
 			.build()

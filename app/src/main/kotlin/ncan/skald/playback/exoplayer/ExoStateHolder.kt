@@ -58,11 +58,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ncan.skald.R
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.manager.playback.EqualizerManager
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.manager.session.DownloadManager
@@ -106,8 +108,9 @@ class ExoStateHolder(
 	private val connectivityManager: ConnectivityManager,
 	private val downloadManager: DownloadManager,
 	private val audiobookChapterRepository: AudiobookChapterRepository,
-	private val progressRepository: ProgressRepository
-) {
+	private val progressRepository: ProgressRepository,
+	accountSession: AccountSession
+) : AutoCloseable {
 	private val mutex = Mutex()
 	private val listenerScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 	private var equalizerJob: Job? = null
@@ -125,6 +128,10 @@ class ExoStateHolder(
 	private val originalMediaMetadata = mutableMapOf<String, OriginalMediaMetadata>()
 
 	private var isInitialized = false
+
+	init {
+		accountSession.track(this)
+	}
 
 	// ExoPlaybackService and AudioGainManager depends on these fields below
 	lateinit var player: ExoPlayer
@@ -590,6 +597,7 @@ class ExoStateHolder(
 		progressListener?.flushForSwitch()
 	}
 
+	@Synchronized
 	fun destroySession() {
 		if (!isInitialized) return
 
@@ -618,6 +626,11 @@ class ExoStateHolder(
 			it.release()
 		}
 		isInitialized = !isInitialized
+	}
+
+	override fun close() {
+		runCatching { destroySession() }
+		runCatching { listenerScope.cancel() }
 	}
 
 	fun restartPlayback() {

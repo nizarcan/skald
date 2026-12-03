@@ -58,6 +58,7 @@ import ncan.skald.database.dao.AlbumDao
 import ncan.skald.di.LocalNavStack
 import ncan.skald.domain.accounts.Account
 import ncan.skald.domain.accounts.AccountLibraryInfo
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.accounts.AccountManager
 import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.domain.accounts.ServerTypeLabel
@@ -112,6 +113,7 @@ fun AccountSheet(
 	val syncManager = koinInject<SyncManager>()
 	val syncState by syncManager.syncState.collectAsStateWithLifecycle()
 	val accountStore = koinInject<AccountStore>()
+	val accountSession = koinInject<AccountSession>()
 	val accountManager = koinInject<AccountManager>()
 	val albumDao = koinInject<AlbumDao>()
 	val context = LocalContext.current
@@ -122,7 +124,7 @@ fun AccountSheet(
 	var removeTarget by remember { mutableStateOf<Account?>(null) }
 	var renameTarget by remember { mutableStateOf<Account?>(null) }
 
-	val activeAccountId = accountStore.activeAccountId
+	val activeAccountId = accountSession.accountId
 
 	LaunchedEffect(accounts) {
 		librarySizes = AccountLibraryInfo.load(

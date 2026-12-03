@@ -78,9 +78,12 @@ class AccountStoreTest {
 		accounts.add(account("two", url = "https://books.example.com"))
 		accounts.setActiveAccountId("two")
 
-		assertEquals("two|cover-1", accounts.coverCacheKey("cover-1"))
+		assertEquals("two|cover-1", accounts.coverCacheKey("two", "cover-1"))
 		// same cover id from two servers never shares a cache entry
-		assertTrue(accounts.coverCacheKey("cover-1") != accounts.coverCacheKey("cover-2"))
+		assertTrue(
+			accounts.coverCacheKey("one", "cover-1") !=
+				accounts.coverCacheKey("two", "cover-1")
+		)
 	}
 
 	@Test

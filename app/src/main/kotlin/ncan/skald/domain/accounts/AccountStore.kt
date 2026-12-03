@@ -128,14 +128,17 @@ class AccountStore(
 		store.remove(LEGACY_PLAYER_STATE_OWNER_KEY)
 	}
 
-	/** Namespaces cover cache keys so two servers cannot serve each other's artwork. */
-	fun coverCachePrefix(): String = "${activeAccountId.orEmpty()}|"
+	/**
+	 * Namespaces cover cache keys so two servers cannot serve each other's artwork. The account id
+	 * is passed in because scoped code must use its fixed session id, not the active one.
+	 */
+	fun coverCachePrefix(accountId: String?): String = "${accountId.orEmpty()}|"
 
-	fun coverCacheKey(coverArtId: String): String =
-		coverCachePrefix() + coverArtId
+	fun coverCacheKey(accountId: String?, coverArtId: String): String =
+		coverCachePrefix(accountId) + coverArtId
 
-	fun coverCacheKey(coverArtId: String?, coverVersion: String?): String =
-		coverCacheKey(listOfNotNull(coverArtId, coverVersion).joinToString("_"))
+	fun coverCacheKey(accountId: String?, coverArtId: String?, coverVersion: String?): String =
+		coverCacheKey(accountId, listOfNotNull(coverArtId, coverVersion).joinToString("_"))
 }
 
 /**

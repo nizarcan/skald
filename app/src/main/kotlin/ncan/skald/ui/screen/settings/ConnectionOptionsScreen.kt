@@ -39,7 +39,7 @@ import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.manager.session.getServerInfo
 import ncan.skald.domain.server.ServerInfo
 import ncan.skald.playback.exoplayer.ExoStateHolder
-import ncan.skald.preferences.PreferenceManager
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.ui.component.common.SegmentedListItem
 import ncan.skald.ui.component.common.SegmentedListItemDefaults
 import ncan.skald.ui.component.layout.NestedTopBar
@@ -55,7 +55,7 @@ fun SettingsConnectionOptionsScreen() {
 	val backStack = LocalNavStack.current
 
 	val sessionManager = koinInject<SessionManager>()
-	val preferenceManager = koinInject<PreferenceManager>()
+	val accountPreferences = koinInject<AccountPreferences>()
 	val exoStateHolder = koinInject<ExoStateHolder>()
 
 	val serverInfo = sessionManager.getServerInfo()
@@ -77,7 +77,7 @@ fun SettingsConnectionOptionsScreen() {
 	}
 
 	var proxyUrlField by remember {
-		mutableStateOf(preferenceManager.proxyUrl)
+		mutableStateOf(accountPreferences.proxyUrl)
 	}
 	val proxyUrlHasErrors by remember {
 		derivedStateOf {
@@ -87,18 +87,18 @@ fun SettingsConnectionOptionsScreen() {
 	val updateProxyUrl: (String) -> Unit = { url ->
 		proxyUrlField = url
 		if (PROXY_URL_REGEX.matches(proxyUrlField) || proxyUrlField.isBlank()) {
-			preferenceManager.proxyUrl = url
+			accountPreferences.proxyUrl = url
 			sessionManager.refreshClient()
 			exoStateHolder.reloadNetworkDataSource()
 		}
 	}
 
 	var sslNoopChecked by remember {
-		mutableStateOf(preferenceManager.dangerousSslNoopEnabled)
+		mutableStateOf(accountPreferences.dangerousSslNoopEnabled)
 	}
 	val updateSslNoop: (Boolean) -> Unit = { bool ->
 		sslNoopChecked = bool
-		preferenceManager.dangerousSslNoopEnabled = bool
+		accountPreferences.dangerousSslNoopEnabled = bool
 		sessionManager.refreshClient()
 		exoStateHolder.reloadNetworkDataSource()
 	}

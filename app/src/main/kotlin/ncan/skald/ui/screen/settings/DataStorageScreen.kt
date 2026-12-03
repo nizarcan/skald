@@ -65,6 +65,7 @@ import ncan.skald.domain.model.settings.OfflineMode
 import ncan.skald.icons.Icons
 import ncan.skald.icons.outlined.Offline
 import ncan.skald.playback.exoplayer.impl.cache.StreamCacheManager
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.ui.component.common.HelpButton
 import ncan.skald.ui.component.common.SegmentedListButton
@@ -98,6 +99,7 @@ fun SettingsDataStorageScreen() {
 	val sizeClass = LocalSizeClass.current
 	val hideBack = sizeClass.widthSizeClass >= WindowWidthSizeClass.Medium
 	val preferenceManager = koinInject<PreferenceManager>()
+	val accountPreferences = koinInject<AccountPreferences>()
 	val storageManager = koinInject<StorageManager>()
 	val streamCacheManager = koinInject<StreamCacheManager>()
 	val downloadManager = koinInject<DownloadManager>()
@@ -158,7 +160,7 @@ fun SettingsDataStorageScreen() {
 
 	@Composable
 	fun timeSinceLastSync(): String {
-		val time = preferenceManager.lastFullSyncTime
+		val time = accountPreferences.lastFullSyncTime
 
 		if (time == 0L) return stringResource(R.string.info_sync_never)
 

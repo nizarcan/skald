@@ -45,7 +45,7 @@ import ncan.skald.ui.component.layout.RootBottomBar
 import ncan.skald.ui.component.layout.RootTopBar
 import ncan.skald.ui.component.snackbar.ErrorSnackBar
 import ncan.skald.ui.core.UiState
-import ncan.skald.ui.navigation.PersistentViewModelStoreOwner
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.ui.screen.album.viewmodel.AlbumListViewModel
 import ncan.skald.ui.screen.artist.viewmodel.ArtistListViewModel
 import ncan.skald.ui.screen.genre.viewmodel.GenreListViewModel
@@ -57,18 +57,18 @@ import ncan.skald.ui.viewmodel.RootViewModel
 
 @Composable
 fun LibraryScreen() {
-	val persistentViewModelStoreOwner = koinInject<PersistentViewModelStoreOwner>()
+	val accountSession = koinInject<AccountSession>()
 
 	val albumsViewModel = koinViewModel<AlbumListViewModel>(
 		key = "libraryAlbums",
 		parameters = { parametersOf(DomainAlbumListType.Recent) },
-		viewModelStoreOwner = persistentViewModelStoreOwner
+		viewModelStoreOwner = accountSession
 	)
 	val albumsState by albumsViewModel.uiState.collectAsStateWithLifecycle()
 	val albumsLazyItems = albumsState.data?.items?.collectAsLazyPagingItems() ?: return
 
 	val playlistsViewModel = koinViewModel<PlaylistListViewModel>(
-		viewModelStoreOwner = persistentViewModelStoreOwner
+		viewModelStoreOwner = accountSession
 	)
 	val playlistsState by playlistsViewModel.uiState.collectAsStateWithLifecycle()
 	val playlistsLazyItems = playlistsState.data?.items?.collectAsLazyPagingItems() ?: return
@@ -76,19 +76,19 @@ fun LibraryScreen() {
 	val artistsViewModel = koinViewModel<ArtistListViewModel>(
 		key = "libraryArtists",
 		parameters = { parametersOf(DomainArtistListType.AlphabeticalByName) },
-		viewModelStoreOwner = persistentViewModelStoreOwner
+		viewModelStoreOwner = accountSession
 	)
 	val artistsState by artistsViewModel.uiState.collectAsStateWithLifecycle()
 	val artistsLazyItems = artistsState.data?.items?.collectAsLazyPagingItems() ?: return
 
 	val genresViewModel = koinViewModel<GenreListViewModel>(
-		viewModelStoreOwner = persistentViewModelStoreOwner
+		viewModelStoreOwner = accountSession
 	)
 	val genresState by genresViewModel.uiState.collectAsStateWithLifecycle()
 	val genresLazyItems = genresState.data?.collectAsLazyPagingItems() ?: return
 
 	val statsViewModel = koinViewModel<StatisticsViewModel>(
-		viewModelStoreOwner = persistentViewModelStoreOwner
+		viewModelStoreOwner = accountSession
 	)
 	val statsState by statsViewModel.state.collectAsStateWithLifecycle()
 

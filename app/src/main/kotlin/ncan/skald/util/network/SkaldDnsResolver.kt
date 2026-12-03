@@ -11,6 +11,7 @@ import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -18,7 +19,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
-import ncan.skald.preferences.PreferenceManager
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.domain.manager.session.connectivity.ConnectivityManager
 import ncan.skald.domain.manager.session.connectivity.NetworkStatus
 import ncan.skald.util.TTLLruCache
@@ -26,17 +27,15 @@ import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
 class SkaldDnsResolver(
-	val preferenceManager: PreferenceManager,
+	val accountPreferences: AccountPreferences,
 	val settings: Settings,
 	val connectivityManager: ConnectivityManager
-) : Dns {
-	private companion object {
-		val lookupCache = TTLLruCache<String, List<InetAddress>>(
-			maxSize = 50,
-			defaultTtlMillis = TimeUnit.MINUTES.toMillis(5)
-		)
-		val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-	}
+) : Dns, AutoCloseable {
+	private val lookupCache = TTLLruCache<String, List<InetAddress>>(
+		maxSize = 50,
+		defaultTtlMillis = TimeUnit.MINUTES.toMillis(5)
+	)
+	private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
 	init {
 		scope.launch {
@@ -46,6 +45,11 @@ class SkaldDnsResolver(
 					invalidate()
 				}
 		}
+	}
+
+	override fun close() {
+		scope.cancel()
+		lookupCache.clear()
 	}
 
 	/* shorthand for invalidating the lookup cache */
@@ -75,7 +79,7 @@ class SkaldDnsResolver(
 	}
 
 	private val addresses: List<String>
-		get() = preferenceManager.alternateServerAddresses
+		get() = accountPreferences.alternateServerAddresses
 
 	private val hosts: List<String>
 		get() = addresses.map { it.extractHost() }

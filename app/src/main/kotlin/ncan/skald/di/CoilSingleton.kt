@@ -10,18 +10,16 @@ import android.content.Context
 import androidx.core.net.toUri
 import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
-import coil3.disk.DiskCache
-import coil3.disk.directory
 import coil3.intercept.Interceptor
-import coil3.memory.MemoryCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.CachePolicy
 import coil3.request.ImageResult
 import coil3.request.crossfade
 import coil3.serviceLoaderEnabled
 import coil3.size.Dimension
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.accounts.AccountStore
-import ncan.skald.preferences.PreferenceManager
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.manager.runtime.StorageManager
 import ncan.skald.util.network.SkaldDnsResolver
@@ -30,21 +28,22 @@ import kotlin.math.abs
 
 class CoilSingleton(
 	private val context: Context,
-	preferenceManager: PreferenceManager,
+	accountPreferences: AccountPreferences,
 	dnsResolver: SkaldDnsResolver,
 	private val storageManager: StorageManager,
 	private val sessionManager: SessionManager,
-	private val accountStore: AccountStore
+	private val accountStore: AccountStore,
+	private val caches: CoilCaches,
+	accountSession: AccountSession
 ) {
-	private var sharedDiskCache: DiskCache? = null
-	private var sharedMemoryCache: MemoryCache? = null
+	private val accountId = accountSession.accountId
 
 	@OptIn(ExperimentalCoilApi::class)
 	private val networkFetcher = KtorNetworkFetcherFactory(
 		// cap the per-host concurrency so a cover grid cannot flood a server that resizes images
 		// on the fly; this only affects image loads, API calls and streaming keep their own clients
 		createHttpClientWithPreferences(
-			preferenceManager = preferenceManager,
+			accountPreferences = accountPreferences,
 			dnsResolver = dnsResolver,
 			maxRequestsPerHost = IMAGE_REQUESTS_PER_HOST
 		)
@@ -67,7 +66,7 @@ class CoilSingleton(
 				val uri = url.toUri()
 				val idParam = uri.getQueryParameter("id")
 				// account ids can be identical between servers, so cache keys are namespaced
-				val accountPrefix = accountStore.coverCachePrefix()
+				val accountPrefix = accountStore.coverCachePrefix(accountId)
 				val baseKey = idParam?.let { accountPrefix + it } ?: request.diskCacheKey
 
 				// servers with server side image sizing (ABS) get a fixed width bucket in the URL,
@@ -81,7 +80,7 @@ class CoilSingleton(
 				)
 				val sizedCacheKey = accountPrefix + sized.cacheKey
 
-				val diskCache = getDiskCache()
+				val diskCache = caches.diskCache
 				val (finalData, finalCacheKey) = when {
 					diskCache.openSnapshot(sizedCacheKey)?.use { true } == true -> {
 						sized.url.toUri() to sizedCacheKey
@@ -143,19 +142,6 @@ class CoilSingleton(
 	val coilImageLoader: ImageLoader by lazy { getImageLoader() }
 	val staticCoilImageLoader: ImageLoader by lazy { getStaticImageLoader() }
 
-	private fun getDiskCache(): DiskCache {
-		return sharedDiskCache ?: DiskCache.Builder()
-			.directory(context.cacheDir.resolve("image_cache"))
-			.maxSizeBytes(2L shl 30)
-			.build().also { sharedDiskCache = it }
-	}
-
-	private fun getMemoryCache(): MemoryCache {
-		return sharedMemoryCache ?: MemoryCache.Builder()
-			.maxSizePercent(context, 0.15)
-			.build().also { sharedMemoryCache = it }
-	}
-
 	private fun getImageLoader(): ImageLoader {
 		return ImageLoader.Builder(context)
 			.components {
@@ -163,8 +149,8 @@ class CoilSingleton(
 				add(localCoverInterceptor)
 				add(sizeInterceptor)
 			}
-			.diskCache { getDiskCache() }
-			.memoryCache { getMemoryCache() }
+			.diskCache { caches.diskCache }
+			.memoryCache { caches.memoryCache }
 			.crossfade(true)
 			.build()
 	}
@@ -182,8 +168,8 @@ class CoilSingleton(
 				add(localCoverInterceptor)
 				add(sizeInterceptor)
 			}
-			.diskCache { getDiskCache() }
-			.memoryCache { getMemoryCache() }
+			.diskCache { caches.diskCache }
+			.memoryCache { caches.memoryCache }
 			.crossfade(true)
 			.build()
 	}

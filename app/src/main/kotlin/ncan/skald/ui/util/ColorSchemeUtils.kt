@@ -21,6 +21,7 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.rememberDynamicColorScheme
 import org.koin.compose.koinInject
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.domain.manager.session.SessionManager
 import ncan.skald.domain.model.settings.ThemeMode
@@ -37,6 +38,7 @@ fun rememberColorSchemeFromCoverArt(
 ): ColorScheme {
 	val sessionManager = koinInject<SessionManager>()
 	val accountStore = koinInject<AccountStore>()
+	val accountSession = koinInject<AccountSession>()
 	val coverArtUri = remember(coverArtId) {
 		coverArtId?.let { sessionManager.getCoverArtUrl(it) }
 	}
@@ -44,7 +46,7 @@ fun rememberColorSchemeFromCoverArt(
 	val coilPlatformContext = LocalCoilPlatformContext.current
 	val loader = koinInject<ImageLoader>()
 	val model = remember(coverArtUri) {
-		val cacheKey = coverArtId?.let { accountStore.coverCacheKey(it) }
+		val cacheKey = coverArtId?.let { accountStore.coverCacheKey(accountSession.accountId, it) }
 		ImageRequest.Builder(coilPlatformContext)
 			.data(coverArtUri)
 			.memoryCacheKey(cacheKey)

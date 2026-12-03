@@ -1,0 +1,157 @@
+/*
+ * Skald, an Audiobookshelf client for Android (fork of Navic)
+ * Copyright (c) 2026 Nizar Can
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+package ncan.skald.domain.accounts
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import ncan.skald.database.dao.AlbumDao
+import ncan.skald.domain.manager.session.DownloadManager
+import ncan.skald.domain.manager.session.SessionManager
+import ncan.skald.domain.manager.session.SyncManager
+import ncan.skald.playback.PlayerRepository
+import ncan.skald.playback.exoplayer.ExoStateHolder
+import ncan.skald.util.Logger
+import org.koin.core.Koin
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Owns the Koin scope of the active account and serializes switches.
+ *
+ * A switch quiesces the old account, writes the new active id, opens the new scope and emits it.
+ * The old scope is closed by the UI when its tree leaves composition (with a fallback timer in
+ * case no UI is attached).
+ */
+class AccountSessions(
+	private val koin: Koin,
+	private val accountStore: AccountStore,
+	private val releaseGraceMillis: Long = RELEASE_GRACE_MS,
+	private val internalScope: CoroutineScope = CoroutineScope(
+		SupervisorJob() + Dispatchers.Main.immediate
+	)
+) {
+	private companion object {
+		const val TAG = "AccountSessions"
+		const val RELEASE_GRACE_MS = 5_000L
+		const val QUIESCE_TIMEOUT_MS = 1_500L
+	}
+
+	private val mutex = Mutex()
+	private val counter = AtomicLong()
+
+	private val _current = MutableStateFlow(open(accountStore.activeAccountId))
+	val current: StateFlow<AccountSession> = _current.asStateFlow()
+
+	private val _switching = MutableStateFlow<String?>(null)
+
+	/** Target account id while a switch is running, for the account sheet's progress row. */
+	val switching: StateFlow<String?> = _switching.asStateFlow()
+
+	fun requestSwitch(accountId: String?) {
+		internalScope.launch { switchTo(accountId) }
+	}
+
+	suspend fun switchTo(accountId: String?) {
+		mutex.withLock {
+			val old = _current.value
+			if (old.accountId == accountId) return
+
+			_switching.value = accountId
+			try {
+				quiesce(old)
+
+				// only this class writes the active id from now on
+				accountStore.setActiveAccountId(accountId)
+
+				val next = open(accountId)
+				prewarm(next)
+
+				_current.value = next
+				scheduleRelease(old)
+			} catch (e: Exception) {
+				Logger.e(TAG, "Could not switch to account $accountId", e)
+			} finally {
+				_switching.value = null
+			}
+		}
+	}
+
+	/** Closes a session after its UI tree is gone. Idempotent, and never closes the live one. */
+	@Synchronized
+	fun release(session: AccountSession) {
+		if (session === _current.value) return
+		if (session.released) return
+
+		session.markReleased()
+		runCatching { session.viewModelStore.clear() }
+			.onFailure { Logger.e(TAG, "Could not clear view models", it) }
+		runCatching { session.scope.close() }
+			.onFailure { Logger.e(TAG, "Could not close account scope", it) }
+	}
+
+	suspend fun awaitReleased(session: AccountSession) {
+		session.awaitRelease()
+	}
+
+	private fun open(accountId: String?): AccountSession {
+		val id = "account-session-${counter.incrementAndGet()}"
+		val scope = koin.createScope<AccountSession>(id)
+		val session = AccountSession(accountId, scope)
+		scope.declare(session)
+		return session
+	}
+
+	private suspend fun quiesce(session: AccountSession) = withContext(Dispatchers.Main.immediate) {
+		runCatching { session.createdOrNull(PlayerRepository::class)?.prepareForAccountSwitch() }
+			.onFailure { Logger.e(TAG, "Could not save playback before switching", it) }
+		runCatching { session.createdOrNull(ExoStateHolder::class)?.flushAudiobookProgress() }
+			.onFailure { Logger.e(TAG, "Could not flush audiobook progress", it) }
+
+		runCatching {
+			withTimeoutOrNull(QUIESCE_TIMEOUT_MS) {
+				session.createdOrNull(SyncManager::class)?.stopPeriodicSyncAndWait()
+			}
+		}.onFailure { Logger.e(TAG, "Could not stop sync before switching", it) }
+
+		runCatching {
+			withTimeoutOrNull(QUIESCE_TIMEOUT_MS) {
+				session.createdOrNull(DownloadManager::class)?.cancelAllActiveDownloadsAndWait()
+			}
+		}.onFailure { Logger.e(TAG, "Could not cancel downloads before switching", it) }
+
+		// releasing the old player stack here keeps the media session from outliving the account
+		runCatching { session.createdOrNull(PlayerRepository::class)?.close() }
+			.onFailure { Logger.e(TAG, "Could not release the player", it) }
+		runCatching { session.createdOrNull(ExoStateHolder::class)?.destroySession() }
+			.onFailure { Logger.e(TAG, "Could not destroy the media session", it) }
+	}
+
+	private suspend fun prewarm(session: AccountSession) = withContext(Dispatchers.IO) {
+		runCatching { session.scope.get<AlbumDao>().getAlbumCount() }
+			.onFailure { Logger.w(TAG, "Could not warm the account database", it) }
+
+		// resolving the session manager starts its credential restore early
+		runCatching { session.scope.get<SessionManager>() }
+			.onFailure { Logger.w(TAG, "Could not warm the session", it) }
+	}
+
+	private fun scheduleRelease(session: AccountSession) {
+		internalScope.launch {
+			delay(releaseGraceMillis)
+			release(session)
+		}
+	}
+}

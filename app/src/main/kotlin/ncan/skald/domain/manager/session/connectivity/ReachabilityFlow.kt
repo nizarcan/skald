@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +41,7 @@ class ReachabilityFlow(
 	private val network: ConnectivityManager,
 	private val preferenceManager: PreferenceManager,
 	private val sessionManager: SessionManager
-) {
+) : AutoCloseable {
 	private sealed interface Trigger {
 		data class NetworkEvent(val event: NetworkStatus) : Trigger
 		data object SessionReady : Trigger
@@ -48,6 +49,10 @@ class ReachabilityFlow(
 	}
 
 	private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+	override fun close() {
+		scope.cancel()
+	}
 
 	suspend fun ping(): Result<Unit> = withContext(Dispatchers.IO) {
 		runCatching {

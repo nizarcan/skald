@@ -11,7 +11,7 @@ import dev.zt64.subsonic.client.SubsonicClient
 import io.ktor.client.plugins.UserAgent
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
-import ncan.skald.preferences.PreferenceManager
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.domain.server.MusicServer
 import ncan.skald.domain.server.MusicServerFactory
 import ncan.skald.domain.server.ServerCredentials
@@ -21,7 +21,7 @@ import ncan.skald.util.network.createOkHttpClient
 import ncan.skald.util.network.getProxyUrlOrNull
 
 open class SubsonicMusicServerFactory(
-	private val preferenceManager: PreferenceManager,
+	private val accountPreferences: AccountPreferences,
 	private val dnsResolver: SkaldDnsResolver
 ) : MusicServerFactory {
 	override fun create(baseUrl: String, credentials: ServerCredentials): MusicServer {
@@ -59,7 +59,7 @@ open class SubsonicMusicServerFactory(
 				agent = USER_AGENT
 			}
 
-			val customHeaders = preferenceManager.customHeadersMap()
+			val customHeaders = accountPreferences.customHeadersMap()
 			if (customHeaders.isNotEmpty()) {
 				defaultRequest {
 					customHeaders.forEach { (key, value) -> header(key, value) }
@@ -68,8 +68,8 @@ open class SubsonicMusicServerFactory(
 		},
 		engine = buildKtorEngine(
 			createOkHttpClient(
-				proxyUrl = preferenceManager.proxyUrl.getProxyUrlOrNull(),
-				trustAllCerts = preferenceManager.dangerousSslNoopEnabled,
+				proxyUrl = accountPreferences.proxyUrl.getProxyUrlOrNull(),
+				trustAllCerts = accountPreferences.dangerousSslNoopEnabled,
 				dnsResolver
 			)
 		)

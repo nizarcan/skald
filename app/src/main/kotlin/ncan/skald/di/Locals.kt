@@ -14,6 +14,7 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.manager.ui.BottomBarScrollManager
 
 val LocalNavStack = staticCompositionLocalOf<NavBackStack<NavKey>> {
@@ -50,4 +51,8 @@ val LocalSheetState = staticCompositionLocalOf<SheetState> {
 
 val LocalSetSheetGesturesEnabled = staticCompositionLocalOf<(Boolean) -> Unit> {
 	error("No SetSheetGestures provided")
+}
+
+val LocalAccountSession = staticCompositionLocalOf<AccountSession> {
+	error("No AccountSession provided")
 }

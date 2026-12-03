@@ -44,14 +44,8 @@ import ncan.skald.preferences.base.BasePreferenceManager
 import com.russhwolf.settings.Settings as KmpSettings
 
 public class PreferenceManager(
-	settings: KmpSettings,
-	accountKeyPrefix: String = ""
+	settings: KmpSettings
 ) : BasePreferenceManager(settings) {
-	private val accountPrefix = accountKeyPrefix
-
-	private fun accountKey(name: String): String =
-		if (accountPrefix.isEmpty()) name else "$accountPrefix$name"
-
 	var queueInfoType by (preference(QueueInfoType.Full))
 	var appIconVariant by preference(AppIconVariant.Default)
 	var font by preference(FontOption.GoogleSans)
@@ -126,7 +120,6 @@ public class PreferenceManager(
 	var nowPlayingSliderStyle by preference(NowPlayingSliderStyle.Squiggly)
 	var nowPlayingCoverArtAction by preference(CoverArtTapAction.ShowLyrics)
 	var nowPlayingShowTimeRemaining by preference(false)
-	var customHeaders by preference(key = accountKey("customHeaders"), "")
 	var checkForUpdates by preference(true)
 	var explicitContentPlayback by preference(ExplicitContentPlayback.Allowed)
 	var autoFillQueue by preference(false)
@@ -148,9 +141,6 @@ public class PreferenceManager(
 	var paletteAccentH by preference(0f)
 	var paletteAccentS by preference(1f)
 	var paletteAccentV by preference(1f)
-
-	// sync related settings
-	var lastFullSyncTime by preference(key = accountKey("lastFullSyncTime"), 0L)
 
 	// sorting/view mode preferences
 	var albumListViewMode by preference(ListViewMode.Grid)
@@ -175,20 +165,6 @@ public class PreferenceManager(
 	var artistFilters by preference(0)
 	var playlistFilters by preference(0)
 
-	fun customHeadersMap(): Map<String, String> = buildMap {
-		for (line in customHeaders.lines()) {
-			val parts = line.split(":", limit = 2)
-			if (parts.size < 2) continue
-
-			val rawKey = parts[0]
-			val rawValue = parts[1]
-
-			val key = rawKey.trim()
-			val value = rawValue.trim()
-			if (key.isNotEmpty() && value.isNotEmpty()) put(key, value)
-		}
-	}
-
 	var offlineMode by preference(OfflineMode.Auto)
 
 	var enableDiscordIntegration by preference(false)
@@ -197,11 +173,4 @@ public class PreferenceManager(
 	var discordStatusType by preference(DiscordStatusType.AppName)
 	var discordCoverArtProviders by jsonPreference(CoverArtProvidersConfig.Default)
 	var discordCoverArtApiKeyProviders by encryptedJsonPreference<Map<String, String>>(emptyMap())
-
-	var proxyUrl by preference(key = accountKey("proxyUrl"), "")
-	var dangerousSslNoopEnabled by preference(key = accountKey("dangerousSslNoopEnabled"), false)
-	var alternateServerAddresses by jsonPreference<List<String>>(
-		key = accountKey("alternateServerAddresses"),
-		defaultValue = emptyList()
-	)
 }

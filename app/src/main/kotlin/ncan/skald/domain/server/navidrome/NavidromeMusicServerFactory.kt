@@ -6,7 +6,7 @@
 
 package ncan.skald.domain.server.navidrome
 
-import ncan.skald.preferences.PreferenceManager
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.domain.server.MusicServer
 import ncan.skald.domain.server.ServerCredentials
 import ncan.skald.domain.server.ShareServer
@@ -18,10 +18,10 @@ import ncan.skald.util.network.createOkHttpClient
 import ncan.skald.util.network.getProxyUrlOrNull
 
 class NavidromeMusicServerFactory(
-	private val preferenceManager: PreferenceManager,
+	private val accountPreferences: AccountPreferences,
 	private val dnsResolver: SkaldDnsResolver
 ) : SubsonicMusicServerFactory(
-	preferenceManager, dnsResolver
+	accountPreferences, dnsResolver
 ) {
 	override fun create(baseUrl: String, credentials: ServerCredentials): MusicServer {
 		val server = super.create(baseUrl, credentials)
@@ -30,8 +30,8 @@ class NavidromeMusicServerFactory(
 
 		val engine = buildKtorEngine(
 			createOkHttpClient(
-				proxyUrl = preferenceManager.proxyUrl.getProxyUrlOrNull(),
-				trustAllCerts = preferenceManager.dangerousSslNoopEnabled,
+				proxyUrl = accountPreferences.proxyUrl.getProxyUrlOrNull(),
+				trustAllCerts = accountPreferences.dangerousSslNoopEnabled,
 				dnsResolver
 			)
 		)

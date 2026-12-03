@@ -8,16 +8,15 @@ package ncan.skald.domain.manager.playback
 
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import ncan.skald.domain.model.DomainReplayGain
 import ncan.skald.domain.model.settings.ReplayGainMode
 import ncan.skald.playback.exoplayer.ExoStateHolder
 import ncan.skald.playback.exoplayer.impl.playback.ExoAudioGainProcessor
 
 @OptIn(UnstableApi::class)
-class AudioGainManager : KoinComponent {
-	private val stateHolder: ExoStateHolder by inject()
+class AudioGainManager(
+	private val stateHolder: ExoStateHolder
+) {
 
 	fun applyGainMode(
 		mode: ReplayGainMode

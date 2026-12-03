@@ -6,8 +6,9 @@
 
 package ncan.skald.di
 
-import org.koin.core.module.dsl.singleOf
+import org.koin.core.module.dsl.scopedOf
 import org.koin.dsl.module
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.repository.AlbumRepository
 import ncan.skald.domain.repository.ArtistRepository
 import ncan.skald.domain.repository.AuthorRepository
@@ -28,22 +29,24 @@ import ncan.skald.domain.repository.ShareRepository
 import ncan.skald.domain.repository.SongRepository
 
 val repositoryModule = module {
-	singleOf(::AlbumRepository)
-	singleOf(::ArtistRepository)
-	singleOf(::AudiobookChapterRepository)
-	singleOf(::BookRepository)
-	singleOf(::SeriesRepository)
-	singleOf(::AuthorRepository)
-	singleOf(::HomeRepository)
-	singleOf(::CollectionRepository)
-	singleOf(::DbRepository)
-	singleOf(::GenreRepository)
-	singleOf(::LyricsRepository)
-	singleOf(::PlayerStateRepository)
-	singleOf(::PlaylistRepository)
-	singleOf(::ProgressRepository)
-	singleOf(::RadioRepository)
-	singleOf(::SearchRepository)
-	singleOf(::ShareRepository)
-	singleOf(::SongRepository)
+	scope<AccountSession> {
+		scopedOf(::AlbumRepository)
+		scopedOf(::ArtistRepository)
+		scopedOf(::AudiobookChapterRepository)
+		scopedOf(::BookRepository)
+		scopedOf(::SeriesRepository)
+		scopedOf(::AuthorRepository)
+		scopedOf(::HomeRepository)
+		scopedOf(::CollectionRepository)
+		scopedOf(::DbRepository)
+		scopedOf(::GenreRepository)
+		scopedOf(::LyricsRepository)
+		scopedOf(::PlayerStateRepository)
+		scopedOf(::PlaylistRepository)
+		scopedOf(::ProgressRepository)
+		scopedOf(::RadioRepository)
+		scopedOf(::SearchRepository)
+		scopedOf(::ShareRepository)
+		scopedOf(::SongRepository)
+	}
 }

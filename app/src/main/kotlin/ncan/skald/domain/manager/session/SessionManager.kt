@@ -11,10 +11,12 @@ import com.russhwolf.settings.set
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.domain.accounts.defaultAccountLabel
 import ncan.skald.domain.model.DomainUser
@@ -58,8 +60,9 @@ class SessionManager(
 	private val settings: Settings,
 	private val preferenceManager: PreferenceManager,
 	private val accountStore: AccountStore,
-	private val serverFactory: MusicServerFactory
-) {
+	private val serverFactory: MusicServerFactory,
+	accountSession: AccountSession
+) : AutoCloseable {
 	val ttlLruCache = TTLLruCache<String, String>(
 		maxSize = 500,
 		defaultTtlMillis = 30.minutes.toLong(DurationUnit.MILLISECONDS)
@@ -82,8 +85,8 @@ class SessionManager(
 		)
 	}
 
-	/** The account this process was started for. Switching accounts restarts the process. */
-	private val accountId: String? = accountStore.activeAccountId
+	/** Fixed for the lifetime of the session; switching accounts opens a new session. */
+	private val accountId: String? = accountSession.accountId
 
 	private fun key(name: String, accountId: String? = this.accountId): String =
 		accountStore.credentialKey(accountId, name)
@@ -370,6 +373,11 @@ class SessionManager(
 
 	fun markUnauthenticated() {
 		_state.value = SessionState.Unauthenticated
+	}
+
+	override fun close() {
+		scope.cancel()
+		ttlLruCache.clear()
 	}
 
 	fun refreshClient() {

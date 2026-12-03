@@ -71,7 +71,7 @@ import ncan.skald.ui.core.UiState
 import ncan.skald.icons.Icons
 import ncan.skald.icons.outlined.Close
 import ncan.skald.icons.outlined.History
-import ncan.skald.ui.navigation.PersistentViewModelStoreOwner
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.ui.navigation.Screen
 import ncan.skald.ui.screen.album.component.AlbumListScreenGridItem
 import ncan.skald.ui.screen.album.viewmodel.AlbumListViewModel
@@ -104,7 +104,7 @@ fun SearchScreen(
 		viewModelStoreOwner = if (nested) {
 			LocalViewModelStoreOwner.current!!
 		} else {
-			koinInject<PersistentViewModelStoreOwner>()
+			koinInject<AccountSession>()
 		}
 	)
 	val selectedSong by viewModel.selectedSong.collectAsStateWithLifecycle()

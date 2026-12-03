@@ -22,7 +22,7 @@ import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import ncan.skald.domain.model.DomainChatMessage
 import org.koin.compose.koinInject
-import ncan.skald.preferences.PreferenceManager
+import ncan.skald.preferences.AccountPreferences
 import ncan.skald.domain.manager.session.SessionManager
 import coil3.compose.LocalPlatformContext as LocalCoilPlatformContext
 
@@ -34,11 +34,11 @@ fun ChatMessageItem(
 
 	val imageLoader = koinInject<ImageLoader>()
 	val sessionManager = koinInject<SessionManager>()
-	val preferenceManager = koinInject<PreferenceManager>()
+	val accountPreferences = koinInject<AccountPreferences>()
 
-	val avatarModel = remember(message.username, preferenceManager.customHeaders) {
+	val avatarModel = remember(message.username, accountPreferences.customHeaders) {
 		val networkHeaders = NetworkHeaders.Builder().apply {
-			preferenceManager.customHeadersMap().forEach { (key, value) -> add(key, value) }
+			accountPreferences.customHeadersMap().forEach { (key, value) -> add(key, value) }
 		}.build()
 		ImageRequest.Builder(coilPlatformContext)
 			.data(sessionManager.api.getAvatarUrl(message.username))

@@ -18,7 +18,7 @@ import io.ktor.client.request.header
 import okhttp3.Dispatcher
 import okhttp3.Dns
 import okhttp3.OkHttpClient
-import ncan.skald.preferences.PreferenceManager
+import ncan.skald.preferences.AccountPreferences
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
@@ -155,14 +155,14 @@ fun extractProxyConfigFromUrl(url: String): ProxyConfig? {
 }
 
 fun createHttpClientWithPreferences(
-	preferenceManager: PreferenceManager,
+	accountPreferences: AccountPreferences,
 	dnsResolver: SkaldDnsResolver,
 	maxRequestsPerHost: Int? = null
 ): HttpClient {
 	return createHttpClient(
-		preferenceManager.dangerousSslNoopEnabled,
-		preferenceManager.customHeadersMap(),
-		preferenceManager.proxyUrl,
+		accountPreferences.dangerousSslNoopEnabled,
+		accountPreferences.customHeadersMap(),
+		accountPreferences.proxyUrl,
 		dnsResolver,
 		maxRequestsPerHost = maxRequestsPerHost
 	)
