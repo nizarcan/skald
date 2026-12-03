@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
 import ncan.skald.R
+import ncan.skald.domain.accounts.AccountSessions
 import ncan.skald.database.dao.DownloadDao
 import ncan.skald.database.entity.DownloadEntity
 import ncan.skald.database.entity.DownloadStatus
@@ -29,13 +30,18 @@ import java.io.File
 class DownloadMigrationWorker(
 	context: Context,
 	params: WorkerParameters,
-	private val storageManager: StorageManager,
-	private val downloadDao: DownloadDao,
-	private val songRepository: SongRepository,
+	private val sessions: AccountSessions,
 	private val notificationManager: NotificationManager
 ) : CoroutineWorker(context, params) {
 
+	private val downloadDao: DownloadDao
+		get() = sessions.current.value.scope.get()
+
 	override suspend fun doWork(): Result {
+		if (!inputData.isForCurrentAccount(sessions)) return Result.success()
+
+		val storageManager = sessions.current.value.scope.get<StorageManager>()
+		val songRepository = sessions.current.value.scope.get<SongRepository>()
 		val storage = inputData.getString(WorkKeys.STORAGE)
 			?.let { runCatching { DownloadStorage.valueOf(it) }.getOrNull() }
 			?: return Result.failure()

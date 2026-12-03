@@ -15,19 +15,24 @@ import androidx.media3.session.MediaSession
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import ncan.skald.R
+import ncan.skald.domain.accounts.AccountSessions
 import ncan.skald.domain.manager.runtime.NotificationIds
 import ncan.skald.domain.manager.runtime.NotificationStringIds
+import ncan.skald.util.Logger
 
 @OptIn(UnstableApi::class)
 class ExoPlaybackService : MediaLibraryService(), KoinComponent {
-	private val stateHolder: ExoStateHolder by inject()
+	private companion object {
+		const val TAG = "ExoPlaybackService"
+	}
+
+	// the service outlives accounts; the holder belongs to the current AccountSession
+	private val accountSessions: AccountSessions by inject()
+
+	private var activeHolder: ExoStateHolder? = null
 
 	override fun onCreate() {
 		super.onCreate()
-		stateHolder.onSessionReleased = { session ->
-			if (session in sessions) removeSession(session)
-		}
-		stateHolder.initState()
 
 		val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
 			.apply {
@@ -44,8 +49,19 @@ class ExoPlaybackService : MediaLibraryService(), KoinComponent {
 
 	override fun onGetSession(
 		controllerInfo: MediaSession.ControllerInfo
-	): MediaLibrarySession {
-		return stateHolder.mediaSession
+	): MediaLibrarySession? {
+		val session = accountSessions.current.value
+		return runCatching {
+			session.scope.get<ExoStateHolder>().also { holder ->
+				holder.onSessionReleased = { mediaSession ->
+					if (mediaSession in sessions) removeSession(mediaSession)
+				}
+				holder.ensureInitialized()
+				activeHolder = holder
+			}.mediaSession
+		}.onFailure {
+			Logger.e(TAG, "Could not create the media session for ${session.accountId}", it)
+		}.getOrNull()
 	}
 
 	override fun onTaskRemoved(rootIntent: Intent?) {
@@ -54,7 +70,9 @@ class ExoPlaybackService : MediaLibraryService(), KoinComponent {
 
 	override fun onDestroy() {
 		stopForeground(STOP_FOREGROUND_REMOVE)
-		stateHolder.destroySession()
+		// never create a holder here; only tear down one that was actually initialized
+		runCatching { activeHolder?.destroySession() }
+		activeHolder = null
 		super.onDestroy()
 		stopSelf()
 	}

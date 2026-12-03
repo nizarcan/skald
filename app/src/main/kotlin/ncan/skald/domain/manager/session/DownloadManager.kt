@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import ncan.skald.database.dao.DownloadDao
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.database.dao.SongDao
 import ncan.skald.database.entity.DownloadEntity
 import ncan.skald.database.entity.DownloadStatus
@@ -52,8 +53,10 @@ class DownloadManager(
 	private val storageManager: StorageManager,
 	private val notificationManager: NotificationManager,
 	private val sessionManager: SessionManager,
-	context: Context
+	context: Context,
+	accountSession: AccountSession
 ) : AutoCloseable {
+	private val accountId = accountSession.accountId.orEmpty()
 	private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 	private val workManager = WorkManager.getInstance(context)
 
@@ -181,6 +184,7 @@ class DownloadManager(
 
 	private fun enqueueWorker() {
 		val request = OneTimeWorkRequestBuilder<DownloadWorker>()
+			.setInputData(workDataOf(WorkKeys.ACCOUNT_ID to accountId))
 			.setConstraints(
 				Constraints.Builder()
 					.setRequiredNetworkType(NetworkType.CONNECTED)
@@ -308,7 +312,12 @@ class DownloadManager(
 	fun migrateDownloads(target: DownloadStorage) {
 		scope.launch {
 			val request = OneTimeWorkRequestBuilder<DownloadMigrationWorker>()
-				.setInputData(workDataOf(WorkKeys.STORAGE to target.name))
+				.setInputData(
+					workDataOf(
+						WorkKeys.ACCOUNT_ID to accountId,
+						WorkKeys.STORAGE to target.name
+					)
+				)
 				.addTag(WorkNames.DOWNLOAD_TAG)
 				.build()
 

@@ -51,6 +51,7 @@ class AccountSessions(
 
 	private val mutex = Mutex()
 	private val counter = AtomicLong()
+	private val openSessions = java.util.Collections.synchronizedSet(mutableSetOf<AccountSession>())
 
 	private val _current = MutableStateFlow(open(accountStore.activeAccountId))
 	val current: StateFlow<AccountSession> = _current.asStateFlow()
@@ -59,6 +60,11 @@ class AccountSessions(
 
 	/** Target account id while a switch is running, for the account sheet's progress row. */
 	val switching: StateFlow<String?> = _switching.asStateFlow()
+
+	/** Account ids whose scope is still open, including the old tree while it fades out. */
+	fun openAccountIds(): Set<String> = synchronized(openSessions) {
+		openSessions.mapNotNull { it.accountId }.toSet()
+	}
 
 	fun requestSwitch(accountId: String?) {
 		internalScope.launch { switchTo(accountId) }
@@ -96,6 +102,7 @@ class AccountSessions(
 		if (session.released) return
 
 		session.markReleased()
+		openSessions.remove(session)
 		runCatching { session.viewModelStore.clear() }
 			.onFailure { Logger.e(TAG, "Could not clear view models", it) }
 		runCatching { session.scope.close() }
@@ -111,6 +118,7 @@ class AccountSessions(
 		val scope = koin.createScope<AccountSession>(id)
 		val session = AccountSession(accountId, scope)
 		scope.declare(session)
+		openSessions.add(session)
 		return session
 	}
 

@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ncan.skald.R
+import ncan.skald.domain.accounts.AccountSessions
 import ncan.skald.database.dao.DownloadDao
 import ncan.skald.database.entity.DownloadEntity
 import ncan.skald.database.entity.DownloadStatus
@@ -33,14 +34,20 @@ import ncan.skald.util.Logger
 class DownloadWorker(
 	context: Context,
 	params: WorkerParameters,
-	private val downloadProcessor: DownloadProcessor,
-	private val downloadDao: DownloadDao,
+	private val sessions: AccountSessions,
 	private val notificationManager: NotificationManager
 ) : CoroutineWorker(context, params) {
 	private val concurrency = 4
 	private val progressMutex = Mutex()
 
+	private val downloadDao: DownloadDao
+		get() = sessions.current.value.scope.get()
+
 	override suspend fun doWork(): Result {
+		if (!inputData.isForCurrentAccount(sessions)) return Result.success()
+
+		val downloadProcessor = sessions.current.value.scope.get<DownloadProcessor>()
+
 		return try {
 			var downloaded = 0
 			var failed = 0
@@ -49,7 +56,7 @@ class DownloadWorker(
 				val queued = downloadDao.getDownloadsByStatus(DownloadStatus.DOWNLOADING)
 				if (queued.isEmpty()) break
 
-				val batch = processBatch(queued)
+				val batch = processBatch(queued, downloadProcessor)
 
 				downloaded += batch.first
 				failed += batch.second
@@ -90,7 +97,8 @@ class DownloadWorker(
 	}
 
 	private suspend fun processBatch(
-		queued: List<DownloadEntity>
+		queued: List<DownloadEntity>,
+		downloadProcessor: DownloadProcessor
 	): Pair<Int, Int> {
 		val total = queued.size
 		var completed = 0

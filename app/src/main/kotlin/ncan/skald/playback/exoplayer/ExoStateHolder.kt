@@ -574,6 +574,15 @@ class ExoStateHolder(
 			return mediaSession
 		}
 
+	/**
+	 * Called by the playback service: builds the player and media session once, no matter how many
+	 * controllers bind (and after a switch has replaced the previous holder).
+	 */
+	fun ensureInitialized(): ExoStateHolder {
+		if (!isInitialized) initState()
+		return this
+	}
+
 	fun initState() = runBlocking {
 		if (isInitialized) return@runBlocking
 

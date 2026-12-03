@@ -16,20 +16,22 @@ import kotlinx.coroutines.withContext
  *
  * Inactive databases are only read from here. The active one is queried through Room by the
  * caller, because opening the same file through the framework SQLite and Room's bundled driver at
- * the same time is not safe.
+ * the same time is not safe. Accounts whose scope is still alive (e.g. the old tree fading out
+ * after a switch) are skipped for the same reason.
  */
 object AccountLibraryInfo {
 	suspend fun load(
 		context: Context,
 		accounts: List<Account>,
 		activeAccountId: String?,
+		liveAccountIds: Set<String> = emptySet(),
 		activeAccountCount: suspend () -> Int?
 	): Map<String, Int?> = withContext(Dispatchers.IO) {
 		accounts.associate { account ->
-			account.id to if (account.id == activeAccountId) {
-				activeAccountCount()
-			} else {
-				count(context, account.id)
+			account.id to when {
+				account.id == activeAccountId -> activeAccountCount()
+				account.id in liveAccountIds -> null
+				else -> count(context, account.id)
 			}
 		}
 	}
