@@ -15,13 +15,11 @@ import org.koin.dsl.module
 import org.koin.dsl.onClose
 import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.accounts.AccountStore
-import ncan.skald.domain.accounts.AppRestarter
 import ncan.skald.domain.accounts.SettingsAccountKeyValueStore
 
 val appModule = module {
 	single { Settings() }
 	single { AccountStore(SettingsAccountKeyValueStore(get())) }
-	singleOf(::AppRestarter)
 
 	scope<AccountSession> {
 		scopedOf(::CoilSingleton).onClose { it?.close() }

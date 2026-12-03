@@ -619,8 +619,8 @@ class AudiobookProgressExoListener(
 	}
 
 	/**
-	 * Closes the current listening session before the process restarts for an account switch, so
-	 * Audiobookshelf records the listened time and does not keep an abandoned session open.
+	 * Closes the current listening session before the account scope is torn down, so Audiobookshelf
+	 * records the listened time and does not keep an abandoned session open.
 	 */
 	suspend fun flushForSwitch() {
 		if (released) return

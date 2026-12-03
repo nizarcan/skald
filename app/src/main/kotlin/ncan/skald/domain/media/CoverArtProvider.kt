@@ -29,6 +29,7 @@ class CoverArtProvider : ContentProvider(), KoinComponent {
 	// a ContentProvider cannot take constructor dependencies; resolve the current account's
 	// scoped image stack when a request comes in
 	private val sessions: AccountSessions by inject()
+	private val accountStore: AccountStore by inject()
 
 	override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
 		require(mode == "r") { "Cover art is read-only" }
@@ -52,7 +53,6 @@ class CoverArtProvider : ContentProvider(), KoinComponent {
 		val session = sessions.current.value
 		val imageLoader = session.scope.get<ImageLoader>()
 		val sessionManager = session.scope.get<SessionManager>()
-		val accountStore = getKoin().get<AccountStore>()
 		val request = ImageRequest.Builder(context)
 			.data(sessionManager.getCoverArtUrl(coverId))
 			.diskCacheKey(accountStore.coverCacheKey(session.accountId, coverId))

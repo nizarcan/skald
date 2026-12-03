@@ -15,7 +15,6 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.androidx.workmanager.koin.workManagerFactory
 import org.koin.core.module.dsl.singleOf
-import org.koin.core.component.KoinComponent
 import org.koin.dsl.module
 import ncan.skald.di.ActivityProvider
 import ncan.skald.di.initKoin
@@ -25,7 +24,7 @@ import ncan.skald.domain.accounts.LegacyAccountMigration
 import ncan.skald.domain.accounts.SettingsAccountKeyValueStore
 import kotlin.system.exitProcess
 
-class Application : android.app.Application(), KoinComponent {
+class Application : android.app.Application() {
 	override fun onCreate() {
 		super.onCreate()
 
@@ -91,6 +90,6 @@ class Application : android.app.Application(), KoinComponent {
 			val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
 			am.runningAppProcesses?.find { it.pid == pid }?.processName
 		}
-		return processName?.endsWith(":crash") == true || processName?.endsWith(":restart") == true
+		return processName?.endsWith(":crash") == true
 	}
 }

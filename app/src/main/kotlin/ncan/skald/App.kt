@@ -279,9 +279,9 @@ fun App() {
 								// makes it so that ViewModels get destroyed if their
 								// associated screen is removed from the back stack
 								//
-								// this might not always be desirable, so the
-								// `PersistentViewModelStoreOwner` class is used for
-								// certain ViewModels to work around this
+								// this might not always be desirable, so screens that
+								// need to persist pass the account session (a
+								// ViewModelStoreOwner) explicitly
 								rememberViewModelStoreNavEntryDecorator()
 							),
 							onBack = {

@@ -19,6 +19,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
+import ncan.skald.domain.accounts.AccountSession
+import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.preferences.AccountPreferences
 import ncan.skald.domain.manager.session.connectivity.ConnectivityManager
 import ncan.skald.domain.manager.session.connectivity.NetworkStatus
@@ -29,8 +31,12 @@ import java.util.concurrent.TimeUnit
 class SkaldDnsResolver(
 	val accountPreferences: AccountPreferences,
 	val settings: Settings,
-	val connectivityManager: ConnectivityManager
+	val connectivityManager: ConnectivityManager,
+	accountStore: AccountStore,
+	accountSession: AccountSession
 ) : Dns, AutoCloseable {
+	private val instanceUrlKey = accountStore.credentialKey(accountSession.accountId, "instanceUrl")
+
 	private val lookupCache = TTLLruCache<String, List<InetAddress>>(
 		maxSize = 50,
 		defaultTtlMillis = TimeUnit.MINUTES.toMillis(5)
@@ -66,7 +72,7 @@ class SkaldDnsResolver(
 	}
 
 	fun resolve(hostname: String): List<InetAddress> {
-		val serverDomain = settings.getStringOrNull("instanceUrl")?.toUri()?.host
+		val serverDomain = settings.getString(instanceUrlKey, "").toUri().host
 		val systemAddresses = Dns.SYSTEM.lookup(hostname)
 		if (hostname != serverDomain) return systemAddresses
 		val alternates = hosts.mapNotNull {

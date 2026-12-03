@@ -1,9 +1,8 @@
 package ncan.skald.playback.exoplayer.impl.listeners
 
 import androidx.media3.common.Player
-import org.koin.core.component.KoinComponent
 
-interface ExoDiscordIntegration : Player.Listener, KoinComponent {
+interface ExoDiscordIntegration : Player.Listener {
 	fun release() {}
 
 	companion object {

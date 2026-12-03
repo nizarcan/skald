@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ncan.skald.domain.accounts.Account
 import ncan.skald.domain.accounts.AccountStore
-import ncan.skald.domain.accounts.AppRestarter
+import ncan.skald.domain.accounts.AccountSessions
 import ncan.skald.domain.accounts.defaultAccountLabel
 import ncan.skald.domain.server.AuthMethod
 import ncan.skald.domain.server.InvalidCredentialsException
@@ -47,7 +47,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class LoginManager(
 	private val sessionManager: SessionManager,
 	private val accountStore: AccountStore,
-	private val appRestarter: AppRestarter,
+	private val accountSessions: AccountSessions,
 	private val jellyfinFactory: JellyfinMusicServerFactory,
 	private val audiobookshelfFactory: AudiobookshelfMusicServerFactory
 ) {
@@ -263,11 +263,10 @@ class LoginManager(
 
 			val isFirstAccount = accountStore.accounts.size == 1
 			if (isFirstAccount) accountStore.adoptPendingPreferences(targetAccountId)
-			accountStore.setActiveAccountId(targetAccountId)
 
-			// the database, the server client and the player all need the new account: restart
+			// fire and forget: this LoginManager lives in the session the switch is about to close
 			_events.tryEmit(LoginEvent.Success)
-			appRestarter.restart()
+			accountSessions.requestSwitch(targetAccountId)
 		}
 	}
 }

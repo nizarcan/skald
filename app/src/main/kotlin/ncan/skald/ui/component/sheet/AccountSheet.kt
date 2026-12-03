@@ -55,10 +55,10 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import ncan.skald.R
 import ncan.skald.database.dao.AlbumDao
+import ncan.skald.di.LocalAccountSession
 import ncan.skald.di.LocalNavStack
 import ncan.skald.domain.accounts.Account
 import ncan.skald.domain.accounts.AccountLibraryInfo
-import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.domain.accounts.AccountSessions
 import ncan.skald.domain.accounts.AccountManager
 import ncan.skald.domain.accounts.AccountStore
@@ -114,8 +114,9 @@ fun AccountSheet(
 	val syncManager = koinInject<SyncManager>()
 	val syncState by syncManager.syncState.collectAsStateWithLifecycle()
 	val accountStore = koinInject<AccountStore>()
-	val accountSession = koinInject<AccountSession>()
+	val accountSession = LocalAccountSession.current
 	val accountSessions = koinInject<AccountSessions>()
+	val switchingAccountId by accountSessions.switching.collectAsStateWithLifecycle()
 	val accountManager = koinInject<AccountManager>()
 	val albumDao = koinInject<AlbumDao>()
 	val context = LocalContext.current
@@ -196,10 +197,11 @@ fun AccountSheet(
 			AccountSheetView.Accounts -> AccountsView(
 				accounts = accounts,
 				activeAccountId = activeAccountId,
+				switchingAccountId = switchingAccountId,
 				librarySizes = librarySizes,
 				profilePictureUrl = profilePictureUrl,
 				onAccountClick = { account ->
-					if (account.id != activeAccountId) {
+					if (account.id != activeAccountId && switchingAccountId == null) {
 						animateToDismiss()
 						accountManager.switchTo(account.id)
 					}
@@ -281,6 +283,7 @@ fun AccountSheet(
 private fun AccountsView(
 	accounts: List<Account>,
 	activeAccountId: String?,
+	switchingAccountId: String?,
 	librarySizes: Map<String, Int?>,
 	profilePictureUrl: String?,
 	onAccountClick: (Account) -> Unit,
@@ -368,6 +371,7 @@ private fun AccountsView(
 					account = account,
 					librarySize = librarySizes[account.id],
 					isActive = account.id == activeAccountId,
+					isSwitching = account.id == switchingAccountId,
 					shapes = SegmentedListItemDefaults.segmentedShapes(
 						index = index,
 						count = count
@@ -526,6 +530,7 @@ private fun AccountRow(
 	account: Account,
 	librarySize: Int?,
 	isActive: Boolean,
+	isSwitching: Boolean,
 	shapes: androidx.compose.material3.ListItemShapes,
 	onClick: () -> Unit
 ) {
@@ -559,8 +564,12 @@ private fun AccountRow(
 			)
 		},
 		trailingContent = {
-			if (isActive) {
-				Icon(Icons.Outlined.Check, contentDescription = null)
+			when {
+				isActive -> Icon(Icons.Outlined.Check, contentDescription = null)
+				isSwitching -> CircularProgressIndicator(
+					modifier = Modifier.size(20.dp),
+					strokeWidth = 2.dp
+				)
 			}
 		},
 		content = { Text(account.label) }
