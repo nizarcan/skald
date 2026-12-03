@@ -35,19 +35,18 @@ class CoilSingleton(
 	private val accountStore: AccountStore,
 	private val caches: CoilCaches,
 	accountSession: AccountSession
-) {
+) : AutoCloseable {
 	private val accountId = accountSession.accountId
 
 	@OptIn(ExperimentalCoilApi::class)
-	private val networkFetcher = KtorNetworkFetcherFactory(
-		// cap the per-host concurrency so a cover grid cannot flood a server that resizes images
-		// on the fly; this only affects image loads, API calls and streaming keep their own clients
-		createHttpClientWithPreferences(
-			accountPreferences = accountPreferences,
-			dnsResolver = dnsResolver,
-			maxRequestsPerHost = IMAGE_REQUESTS_PER_HOST
-		)
+	private val networkClient = createHttpClientWithPreferences(
+		accountPreferences = accountPreferences,
+		dnsResolver = dnsResolver,
+		maxRequestsPerHost = IMAGE_REQUESTS_PER_HOST
 	)
+
+	@OptIn(ExperimentalCoilApi::class)
+	private val networkFetcher = KtorNetworkFetcherFactory(networkClient)
 
 	// https://slack-chats.kotlinlang.org/t/8294624/hi-i-m-using-coil-to-load-images-in-compose-and-i-need-to-se
 	private inner class SizeInterceptor : Interceptor {
@@ -160,6 +159,10 @@ class CoilSingleton(
 	 *
 	 * only used in `BlendBackground.kt` right now
 	 */
+	override fun close() {
+		runCatching { networkClient.close() }
+	}
+
 	private fun getStaticImageLoader(): ImageLoader {
 		return ImageLoader.Builder(context)
 			.serviceLoaderEnabled(false)

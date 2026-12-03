@@ -15,6 +15,7 @@ import ncan.skald.preferences.AccountPreferences
 import ncan.skald.domain.server.MusicServer
 import ncan.skald.domain.server.MusicServerFactory
 import ncan.skald.domain.server.ServerCredentials
+import okhttp3.OkHttpClient
 import ncan.skald.util.network.SkaldDnsResolver
 import ncan.skald.util.network.buildKtorEngine
 import ncan.skald.util.network.createOkHttpClient
@@ -23,7 +24,8 @@ import ncan.skald.util.network.getProxyUrlOrNull
 open class SubsonicMusicServerFactory(
 	private val accountPreferences: AccountPreferences,
 	private val dnsResolver: SkaldDnsResolver
-) : MusicServerFactory {
+) : MusicServerFactory, AutoCloseable {
+	private val clients = mutableListOf<OkHttpClient>()
 	override fun create(baseUrl: String, credentials: ServerCredentials): MusicServer {
 		val auth = when (credentials) {
 			is ServerCredentials.Token -> SubsonicAuth.Token(
@@ -66,16 +68,24 @@ open class SubsonicMusicServerFactory(
 				}
 			}
 		},
-		engine = buildKtorEngine(
-			createOkHttpClient(
-				proxyUrl = accountPreferences.proxyUrl.getProxyUrlOrNull(),
-				trustAllCerts = accountPreferences.dangerousSslNoopEnabled,
-				dnsResolver
-			)
-		)
+		engine = buildKtorEngine(okHttpClient())
 	)
+
+	private fun okHttpClient() = createOkHttpClient(
+		proxyUrl = accountPreferences.proxyUrl.getProxyUrlOrNull(),
+		trustAllCerts = accountPreferences.dangerousSslNoopEnabled,
+		dnsResolver
+	).also { clients += it }
 
 	private companion object {
 		const val USER_AGENT = "Skald"
+	}
+
+	override fun close() {
+		clients.forEach { client ->
+			runCatching { client.dispatcher.executorService.shutdown() }
+			runCatching { client.connectionPool.evictAll() }
+		}
+		clients.clear()
 	}
 }

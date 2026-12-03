@@ -6,6 +6,7 @@
 
 package ncan.skald.domain.accounts
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,9 +40,8 @@ class AccountSessions(
 	private val koin: Koin,
 	private val accountStore: AccountStore,
 	private val releaseGraceMillis: Long = RELEASE_GRACE_MS,
-	private val internalScope: CoroutineScope = CoroutineScope(
-		SupervisorJob() + Dispatchers.Main.immediate
-	)
+	private val dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+	private val internalScope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher)
 ) {
 	private companion object {
 		const val TAG = "AccountSessions"
@@ -114,7 +114,7 @@ class AccountSessions(
 		return session
 	}
 
-	private suspend fun quiesce(session: AccountSession) = withContext(Dispatchers.Main.immediate) {
+	private suspend fun quiesce(session: AccountSession) = withContext(dispatcher) {
 		runCatching { session.createdOrNull(PlayerRepository::class)?.prepareForAccountSwitch() }
 			.onFailure { Logger.e(TAG, "Could not save playback before switching", it) }
 		runCatching { session.createdOrNull(ExoStateHolder::class)?.flushAudiobookProgress() }
@@ -140,11 +140,11 @@ class AccountSessions(
 	}
 
 	private suspend fun prewarm(session: AccountSession) = withContext(Dispatchers.IO) {
-		runCatching { session.scope.get<AlbumDao>().getAlbumCount() }
+		runCatching { session.scope.getOrNull<AlbumDao>()?.getAlbumCount() }
 			.onFailure { Logger.w(TAG, "Could not warm the account database", it) }
 
 		// resolving the session manager starts its credential restore early
-		runCatching { session.scope.get<SessionManager>() }
+		runCatching { session.scope.getOrNull<SessionManager>() }
 			.onFailure { Logger.w(TAG, "Could not warm the session", it) }
 	}
 

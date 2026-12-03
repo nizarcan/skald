@@ -11,8 +11,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.extractor.metadata.icy.IcyHeaders
+import okhttp3.OkHttpClient
 import org.koin.core.module.dsl.scopedOf
 import org.koin.core.module.dsl.singleOf
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import org.koin.dsl.onClose
 import ncan.skald.discord.CoverArtUploadManager
@@ -56,6 +58,8 @@ import ncan.skald.playback.exoplayer.impl.cache.SkaldDataSource.SkaldDataSourceF
 import ncan.skald.util.network.SkaldDnsResolver
 import ncan.skald.util.network.createOkHttpClient
 import ncan.skald.util.network.getProxyUrlOrNull
+
+private const val PLAYBACK_HTTP_CLIENT = "playback-http"
 
 val managerModule = module {
 	// process wide managers: no account state, or state that must survive a switch
@@ -112,10 +116,10 @@ val managerModule = module {
 		scopedOf(::SleepTimerManager).onClose { it?.close() }
 		scopedOf(::StorageManager)
 		scopedOf(::StreamCacheManager)
-		scopedOf(::AudiobookshelfMusicServerFactory)
+		scopedOf(::AudiobookshelfMusicServerFactory).onClose { it?.close() }
 		scopedOf(::JellyfinMusicServerFactory)
-		scopedOf(::NavidromeMusicServerFactory)
-		scopedOf(::SubsonicMusicServerFactory)
+		scopedOf(::NavidromeMusicServerFactory).onClose { it?.close() }
+		scopedOf(::SubsonicMusicServerFactory).onClose { it?.close() }
 		scoped<MusicServerFactory> {
 			MultipleMusicServerFactory(
 				navidromeFactory = get(),
@@ -139,27 +143,31 @@ val managerModule = module {
 				)
 			)
 		}.onClose { it?.close() }
-		scoped<() -> DataSource.Factory> {
+		scoped(named(PLAYBACK_HTTP_CLIENT)) {
 			val accountPreferences: AccountPreferences = get()
-			val dnsResolver = get<SkaldDnsResolver>()
 
+			// TODO: figure out why KtorDataSource causes #650
+			createOkHttpClient(
+				proxyUrl = accountPreferences.proxyUrl.getProxyUrlOrNull(),
+				trustAllCerts = accountPreferences.dangerousSslNoopEnabled,
+				dnsResolver = get(),
+				customHeaders = accountPreferences.customHeadersMap()
+			)
+		}.onClose { client ->
+			runCatching { client?.dispatcher?.executorService?.shutdown() }
+			runCatching { client?.connectionPool?.evictAll() }
+		}
+		scoped<() -> DataSource.Factory> {
 			@OptIn(UnstableApi::class)
-			val provider: () -> DataSource.Factory = {
-				// TODO: figure out why KtorDataSource causes #650
-				OkHttpDataSource.Factory(
-					createOkHttpClient(
-						proxyUrl = accountPreferences.proxyUrl.getProxyUrlOrNull(),
-						trustAllCerts = accountPreferences.dangerousSslNoopEnabled,
-						dnsResolver,
-						customHeaders = accountPreferences.customHeadersMap()
-					)
-				).setDefaultRequestProperties(
-					mapOf(
-						IcyHeaders.REQUEST_HEADER_ENABLE_METADATA_NAME to
-							IcyHeaders.REQUEST_HEADER_ENABLE_METADATA_VALUE
-					)
+			val factory = OkHttpDataSource.Factory(
+				get<OkHttpClient>(named(PLAYBACK_HTTP_CLIENT))
+			).setDefaultRequestProperties(
+				mapOf(
+					IcyHeaders.REQUEST_HEADER_ENABLE_METADATA_NAME to
+						IcyHeaders.REQUEST_HEADER_ENABLE_METADATA_VALUE
 				)
-			}
+			)
+			val provider: () -> DataSource.Factory = { factory }
 			provider
 		}
 		scoped {
