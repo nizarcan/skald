@@ -10,15 +10,20 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
+import ncan.skald.domain.accounts.AccountSessions
 import ncan.skald.domain.sync.SyncCoordinator
 import ncan.skald.util.Logger
 
 class SyncActionWorker(
 	context: Context,
 	params: WorkerParameters,
-	private val syncCoordinator: SyncCoordinator
+	private val sessions: AccountSessions
 ) : CoroutineWorker(context, params) {
 	override suspend fun doWork(): Result {
+		if (!inputData.isForCurrentAccount(sessions)) return Result.success()
+
+		val syncCoordinator = sessions.current.value.scope.get<SyncCoordinator>()
+
 		return try {
 			val result = syncCoordinator.processActions()
 

@@ -105,7 +105,8 @@ val managerModule = module {
 					storageManager = get(),
 					notificationManager = get(),
 					sessionManager = get(),
-					context = get()
+					context = get(),
+					accountSession = get()
 				)
 			)
 		}.onClose { it?.close() }
@@ -139,7 +140,8 @@ val managerModule = module {
 					sessionManager = get(),
 					accountPreferences = get(),
 					preferenceManager = get(),
-					progressRepository = get()
+					progressRepository = get(),
+					accountSession = get()
 				)
 			)
 		}.onClose { it?.close() }

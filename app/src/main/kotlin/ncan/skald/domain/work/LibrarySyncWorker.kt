@@ -17,6 +17,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
 import ncan.skald.R
+import ncan.skald.domain.accounts.AccountSessions
 import ncan.skald.domain.manager.runtime.NotificationIds
 import ncan.skald.domain.manager.runtime.NotificationManager
 import ncan.skald.domain.sync.SyncCoordinator
@@ -25,10 +26,13 @@ import ncan.skald.util.Logger
 class LibrarySyncWorker(
 	context: Context,
 	params: WorkerParameters,
-	private val syncCoordinator: SyncCoordinator,
+	private val sessions: AccountSessions,
 	private val notificationManager: NotificationManager
 ) : CoroutineWorker(context, params) {
 	override suspend fun doWork(): Result {
+		if (!inputData.isForCurrentAccount(sessions)) return Result.success()
+
+		val syncCoordinator = sessions.current.value.scope.get<SyncCoordinator>()
 		if (!syncCoordinator.isLoggedIn) return Result.success()
 
 		val force = inputData.getBoolean(WorkKeys.FORCE, false)

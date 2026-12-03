@@ -37,6 +37,7 @@ import kotlinx.serialization.json.Json
 import ncan.skald.R
 import ncan.skald.database.dao.AlbumDao
 import ncan.skald.database.dao.SyncActionDao
+import ncan.skald.domain.accounts.AccountSession
 import ncan.skald.database.entity.ProgressSyncContent
 import ncan.skald.database.entity.SyncActionEntity
 import ncan.skald.database.entity.SyncActionType
@@ -68,7 +69,9 @@ class SyncManager(
 	private val accountPreferences: AccountPreferences,
 	private val preferenceManager: PreferenceManager,
 	private val progressRepository: ProgressRepository,
+	accountSession: AccountSession,
 ) : AutoCloseable {
+	private val accountId = accountSession.accountId.orEmpty()
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 	private val workManager = WorkManager.getInstance(context)
 
@@ -202,7 +205,12 @@ class SyncManager(
 	) {
 		val request = OneTimeWorkRequestBuilder<LibrarySyncWorker>()
 			.setConstraints(networkConstraints())
-			.setInputData(workDataOf(WorkKeys.FORCE to force))
+			.setInputData(
+				workDataOf(
+					WorkKeys.ACCOUNT_ID to accountId,
+					WorkKeys.FORCE to force
+				)
+			)
 			.setBackoffCriteria(
 				BackoffPolicy.EXPONENTIAL,
 				30,
@@ -302,6 +310,7 @@ class SyncManager(
 
 	private fun scheduleActionWorker() {
 		val request = OneTimeWorkRequestBuilder<SyncActionWorker>()
+			.setInputData(workDataOf(WorkKeys.ACCOUNT_ID to accountId))
 			.setConstraints(networkConstraints())
 			.setBackoffCriteria(
 				BackoffPolicy.EXPONENTIAL,
