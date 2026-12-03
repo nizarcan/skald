@@ -187,11 +187,6 @@ fun App() {
 				backStack.clear()
 				backStack.add(if (audiobookMode) Screen.AudiobookHome() else Screen.Library())
 			}
-
-			is SessionState.Restoring if backStack.lastOrNull() == Screen.Login -> {
-				backStack.clear()
-				backStack.add(if (audiobookMode) Screen.AudiobookHome() else Screen.Library())
-			}
 			else -> {}
 		}
 	}

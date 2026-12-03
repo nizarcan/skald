@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import ncan.skald.database.dao.DownloadDao
 import ncan.skald.domain.accounts.AccountSession
+import ncan.skald.domain.manager.session.signedInTransitions
 import ncan.skald.database.dao.SongDao
 import ncan.skald.database.entity.DownloadEntity
 import ncan.skald.database.entity.DownloadStatus
@@ -104,7 +105,7 @@ class DownloadManager(
 
 		scope.launch {
 			sessionManager.sessionState
-				.filterIsInstance<SessionState.Authenticated>()
+				.signedInTransitions()
 				.collect {
 					if (downloadDao.getDownloadsByStatus(DownloadStatus.DOWNLOADING).isNotEmpty()) {
 						enqueueWorker()

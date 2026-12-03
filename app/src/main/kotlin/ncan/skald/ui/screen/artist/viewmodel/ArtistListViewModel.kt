@@ -19,6 +19,7 @@ import ncan.skald.database.dao.LetterCount
 import ncan.skald.database.mapper.toDomainModel
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.domain.manager.session.SessionManager
+import ncan.skald.domain.manager.session.signedInTransitions
 import ncan.skald.domain.manager.session.SessionState
 import ncan.skald.domain.model.DomainArtist
 import ncan.skald.domain.model.DomainArtistListType
@@ -56,7 +57,7 @@ class ArtistListViewModel(
 
 	init {
 		launch {
-			sessionManager.sessionState.collect { if (it is SessionState.Authenticated) refreshArtists(false) }
+			sessionManager.sessionState.signedInTransitions().collect { refreshArtists(false) }
 		}
 	}
 

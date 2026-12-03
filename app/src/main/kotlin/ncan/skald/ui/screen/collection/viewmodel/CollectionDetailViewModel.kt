@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import ncan.skald.R
 import ncan.skald.domain.manager.session.SessionManager
+import ncan.skald.domain.manager.session.signedInTransitions
 import ncan.skald.domain.manager.session.SessionState
 import ncan.skald.domain.manager.session.connectivity.ReachabilityFlow
 import ncan.skald.domain.manager.ui.SnackBarManager
@@ -84,7 +85,7 @@ class CollectionDetailViewModel(
 
 	init {
 		launch {
-			sessionManager.sessionState.collect { if (it is SessionState.Authenticated) refreshCollection(false) }
+			sessionManager.sessionState.signedInTransitions().collect { refreshCollection(false) }
 		}
 	}
 

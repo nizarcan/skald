@@ -50,6 +50,7 @@ import ncan.skald.domain.work.LibrarySyncWorker
 import ncan.skald.domain.work.SyncActionWorker
 import ncan.skald.domain.work.WorkKeys
 import ncan.skald.domain.work.WorkNames
+import ncan.skald.domain.manager.session.signedInTransitions
 import java.util.concurrent.TimeUnit
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -92,7 +93,7 @@ class SyncManager(
 
 		scope.launch {
 			sessionManager.sessionState
-				.filterIsInstance<SessionState.Authenticated>()
+				.signedInTransitions()
 				.collect {
 					startPeriodicSync()
 					schedulePendingActions()

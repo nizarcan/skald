@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.cachedIn
 import kotlinx.coroutines.launch
 import ncan.skald.domain.manager.session.SessionManager
+import ncan.skald.domain.manager.session.signedInTransitions
 import ncan.skald.domain.manager.session.SessionState
 import ncan.skald.domain.model.DomainRadio
 import ncan.skald.domain.repository.RadioRepository
@@ -24,7 +25,7 @@ class RadioListViewModel(
 
 	init {
 		viewModelScope.launch {
-			sessionManager.sessionState.collect { if (it is SessionState.Authenticated) refreshRadios(false) }
+			sessionManager.sessionState.signedInTransitions().collect { refreshRadios(false) }
 		}
 	}
 
