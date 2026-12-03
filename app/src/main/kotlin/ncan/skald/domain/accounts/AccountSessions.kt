@@ -66,6 +66,12 @@ class AccountSessions(
 		openSessions.mapNotNull { it.accountId }.toSet()
 	}
 
+	/**
+	 * Opens a session without touching the active account or the persisted id. Used by graph
+	 * instrumentation tests.
+	 */
+	internal fun openSessionForTesting(accountId: String?): AccountSession = open(accountId)
+
 	fun requestSwitch(accountId: String?) {
 		internalScope.launch { switchTo(accountId) }
 	}

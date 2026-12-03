@@ -172,7 +172,12 @@ val viewModelModule = module {
 			reachability = get()
 		)
 	}
-	viewModelOf(::SongDetailViewModel)
+	viewModel { params ->
+		SongDetailViewModel(
+			songId = params.get(),
+			repository = get()
+		)
+	}
 	viewModelOf(::SettingsDataStorageViewModel)
 	viewModelOf(::ChangelogViewModel)
 	viewModel { params ->

@@ -152,7 +152,7 @@ val managerModule = module {
 			createOkHttpClient(
 				proxyUrl = accountPreferences.proxyUrl.getProxyUrlOrNull(),
 				trustAllCerts = accountPreferences.dangerousSslNoopEnabled,
-				dnsResolver = get(),
+				dnsResolver = get<SkaldDnsResolver>(),
 				customHeaders = accountPreferences.customHeadersMap()
 			)
 		}.onClose { client ->
