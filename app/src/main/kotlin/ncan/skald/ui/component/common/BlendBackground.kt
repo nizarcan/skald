@@ -110,13 +110,15 @@ fun BlendBackground(
 			modifier = Modifier.fillMaxSize(),
 		) { targetCoverArtId ->
 			val model = remember(targetCoverArtId, coilPlatformContext) {
+				val staticMemoryKey = targetCoverArtId?.let {
+					"${accountStore.coverCacheKey(accountSession.accountId, it)}_static_$ART_SIZE_PX"
+				}
 				ImageRequest.Builder(coilPlatformContext)
 					.disableHardwareIfCucked()
 					.data(targetCoverArtId?.let { sessionManager.getCoverArtUrl(it) })
 					.size(ART_SIZE_PX, ART_SIZE_PX)
-					.memoryCacheKey(
-						targetCoverArtId?.let { "${accountStore.coverCacheKey(accountSession.accountId, it)}_static_$ART_SIZE_PX" }
-					)
+					.memoryCacheKey(staticMemoryKey)
+					.placeholderMemoryCacheKey(staticMemoryKey)
 					.diskCacheKey(targetCoverArtId?.let { accountStore.coverCacheKey(accountSession.accountId, it) })
 					.diskCachePolicy(CachePolicy.ENABLED)
 					.memoryCachePolicy(CachePolicy.ENABLED)

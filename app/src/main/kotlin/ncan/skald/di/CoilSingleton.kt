@@ -14,7 +14,7 @@ import coil3.intercept.Interceptor
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.CachePolicy
 import coil3.request.ImageResult
-import coil3.request.crossfade
+import coil3.request.transitionFactory
 import coil3.serviceLoaderEnabled
 import coil3.size.Dimension
 import ncan.skald.domain.accounts.AccountSession
@@ -94,10 +94,10 @@ class CoilSingleton(
 					}
 				}
 
+				// Memory keys stay size independent: the same cover at a different bucket can reuse
+				// a larger cached bitmap (Coil validates the size before using it). Disk keys stay
+				// bucketed exactly as before so existing caches keep hitting.
 				val builder = request.newBuilder().data(finalData)
-				request.memoryCacheKey?.let {
-					builder.memoryCacheKey(finalCacheKey)
-				}
 				request.diskCacheKey?.let {
 					builder.diskCacheKey(finalCacheKey)
 				}
@@ -136,6 +136,7 @@ class CoilSingleton(
 
 	private companion object {
 		const val IMAGE_REQUESTS_PER_HOST = 4
+		const val DEFAULT_CROSSFADE_MS = 200
 	}
 
 	val coilImageLoader: ImageLoader by lazy { getImageLoader() }
@@ -150,7 +151,7 @@ class CoilSingleton(
 			}
 			.diskCache { caches.diskCache }
 			.memoryCache { caches.memoryCache }
-			.crossfade(true)
+			.transitionFactory(SkaldTransitionFactory(DEFAULT_CROSSFADE_MS))
 			.build()
 	}
 
@@ -173,7 +174,8 @@ class CoilSingleton(
 			}
 			.diskCache { caches.diskCache }
 			.memoryCache { caches.memoryCache }
-			.crossfade(true)
+			.transitionFactory(SkaldTransitionFactory(DEFAULT_CROSSFADE_MS))
 			.build()
 	}
+
 }
