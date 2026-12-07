@@ -18,7 +18,6 @@ import ncan.skald.domain.model.DomainFilter
 import ncan.skald.domain.model.DomainSongListType
 import ncan.skald.playback.PlayerRepository
 import ncan.skald.ui.component.dialog.DeletionViewModel
-import ncan.skald.ui.component.sheet.ChangelogViewModel
 import ncan.skald.ui.screen.album.viewmodel.AlbumListViewModel
 import ncan.skald.ui.screen.artist.viewmodel.ArtistDetailViewModel
 import ncan.skald.ui.screen.artist.viewmodel.ArtistListViewModel
@@ -179,7 +178,6 @@ val viewModelModule = module {
 		)
 	}
 	viewModelOf(::SettingsDataStorageViewModel)
-	viewModelOf(::ChangelogViewModel)
 	viewModel { params ->
 		NowPlayingViewModel(
 			player = params.get(),

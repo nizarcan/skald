@@ -8,6 +8,7 @@ package ncan.skald.di
 
 import org.koin.androidx.workmanager.dsl.workerOf
 import org.koin.dsl.module
+import ncan.skald.domain.work.AppUpdateWorker
 import ncan.skald.domain.work.DownloadMigrationWorker
 import ncan.skald.domain.work.DownloadWorker
 import ncan.skald.domain.work.LibrarySyncWorker
@@ -18,4 +19,5 @@ val workerModule = module {
 	workerOf(::DownloadMigrationWorker)
 	workerOf(::LibrarySyncWorker)
 	workerOf(::SyncActionWorker)
+	workerOf(::AppUpdateWorker)
 }

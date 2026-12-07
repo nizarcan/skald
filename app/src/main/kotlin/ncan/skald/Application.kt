@@ -14,6 +14,7 @@ import com.russhwolf.settings.Settings
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.androidx.workmanager.koin.workManagerFactory
+import org.koin.core.context.GlobalContext
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 import ncan.skald.di.ActivityProvider
@@ -22,6 +23,7 @@ import ncan.skald.domain.accounts.AndroidAccountMigration
 import ncan.skald.domain.accounts.AccountStore
 import ncan.skald.domain.accounts.LegacyAccountMigration
 import ncan.skald.domain.accounts.SettingsAccountKeyValueStore
+import ncan.skald.domain.update.AppUpdater
 import kotlin.system.exitProcess
 
 class Application : android.app.Application() {
@@ -56,6 +58,10 @@ class Application : android.app.Application() {
 			workManagerFactory()
 			androidLogger()
 		}
+
+		// keeps the periodic job in line with the setting, e.g. after a restore or an update
+		runCatching { GlobalContext.get().get<AppUpdater>().scheduleBackgroundUpdates() }
+			.onFailure { Log.e("Application", "couldn't schedule app updates", it) }
 	}
 
 	private fun runAccountMigration() {

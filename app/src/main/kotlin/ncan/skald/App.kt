@@ -86,6 +86,7 @@ import ncan.skald.domain.manager.session.SessionState
 import ncan.skald.domain.manager.ui.BottomBarScrollManager
 import ncan.skald.domain.manager.ui.SnackBarManager
 import ncan.skald.domain.model.settings.ExplicitContentPlayback
+import ncan.skald.domain.update.AppUpdater
 import ncan.skald.playback.PlayerRepository
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.ui.component.layout.SideBar
@@ -324,7 +325,7 @@ fun App() {
 						)
 					}
 				}
-				if (preferenceManager.checkForUpdates && !BuildConfig.FDROID) {
+				if (AppUpdater.isSupported) {
 					ChangelogSheet()
 				}
 			}

@@ -52,6 +52,7 @@ import ncan.skald.domain.server.navidrome.NavidromeMusicServerFactory
 import ncan.skald.domain.server.subsonic.SubsonicMusicServerFactory
 import ncan.skald.domain.sync.SyncActionProcessor
 import ncan.skald.domain.sync.SyncCoordinator
+import ncan.skald.domain.update.AppUpdater
 import ncan.skald.playback.exoplayer.ExoStateHolder
 import ncan.skald.playback.exoplayer.impl.library.AndroidAutoLibrary
 import ncan.skald.playback.exoplayer.impl.cache.SkaldDataSource.SkaldDataSourceFactory
@@ -65,6 +66,7 @@ val managerModule = module {
 	// process wide managers: no account state, or state that must survive a switch
 	singleOf(::AccountManager)
 	singleOf(::AppIconManager)
+	singleOf(::AppUpdater)
 	singleOf(::ConnectivityManager)
 	singleOf(::EqualizerManager)
 	singleOf(::LinkManager)

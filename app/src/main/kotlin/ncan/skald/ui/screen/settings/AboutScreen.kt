@@ -6,7 +6,10 @@
 
 package ncan.skald.ui.screen.settings
 
+import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,19 +50,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import ncan.skald.BuildConfig
 import ncan.skald.R
 import ncan.skald.designsystem.theme.defaultFont
 import ncan.skald.di.LocalSizeClass
+import ncan.skald.domain.manager.ui.SnackBarManager
+import ncan.skald.domain.update.AppUpdater
 import ncan.skald.icons.Icons
 import ncan.skald.icons.outlined.Code
 import ncan.skald.preferences.PreferenceManager
 import ncan.skald.ui.component.common.MarqueeText
+import ncan.skald.ui.component.common.SegmentedListItem
 import ncan.skald.ui.component.common.SegmentedListItemDefaults
 import ncan.skald.ui.component.dialog.LinkConfirmationDialog
 import ncan.skald.ui.component.layout.NestedTopBar
@@ -102,15 +112,8 @@ fun SettingsAboutScreen() {
 		) {
 			AboutHeader()
 
-			if (!BuildConfig.FDROID) {
-				SettingsGroup {
-					SettingsToggleItem(
-						content = { Text(stringResource(R.string.option_check_for_updates)) },
-						supportingContent = { Text(stringResource(R.string.subtitle_check_for_updates)) },
-						checked = preferenceManager.checkForUpdates,
-						onCheckedChange = { preferenceManager.checkForUpdates = it }
-					)
-				}
+			if (AppUpdater.isSupported) {
+				UpdateSettings(preferenceManager)
 			}
 
 			DeveloperList()
@@ -165,6 +168,95 @@ fun SettingsAboutScreen() {
 		linkToOpen = linkToOpen,
 		onDismissRequest = { linkToOpen = null }
 	)
+}
+
+@Composable
+private fun UpdateSettings(preferenceManager: PreferenceManager) {
+	val context = LocalContext.current
+	val appUpdater = koinInject<AppUpdater>()
+	val snackBarManager = koinInject<SnackBarManager>()
+	val scope = rememberCoroutineScope()
+	var checking by remember { mutableStateOf(false) }
+	var canInstallPackages by remember { mutableStateOf(appUpdater.canRequestPackageInstalls()) }
+
+	// the permission is granted on a system screen, so pick up the result when coming back
+	LifecycleResumeEffect(Unit) {
+		canInstallPackages = appUpdater.canRequestPackageInstalls()
+		onPauseOrDispose { }
+	}
+
+	fun openInstallPermissionSettings() {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+		runCatching {
+			context.startActivity(
+				Intent(
+					Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+					"package:${context.packageName}".toUri()
+				)
+			)
+		}
+	}
+
+	SettingsGroup(title = { Text(stringResource(R.string.title_updates)) }) {
+		SettingsToggleItem(
+			content = { Text(stringResource(R.string.option_check_for_updates)) },
+			supportingContent = { Text(stringResource(R.string.subtitle_check_for_updates)) },
+			checked = preferenceManager.checkForUpdates,
+			onCheckedChange = { preferenceManager.checkForUpdates = it },
+			shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 3)
+		)
+		SettingsToggleItem(
+			content = { Text(stringResource(R.string.option_auto_update)) },
+			supportingContent = {
+				Text(
+					stringResource(
+						when {
+							!AppUpdater.canSelfInstall -> R.string.subtitle_auto_update_unavailable
+							preferenceManager.autoUpdate && !canInstallPackages ->
+								R.string.subtitle_auto_update_needs_permission
+
+							else -> R.string.subtitle_auto_update
+						}
+					)
+				)
+			},
+			enabled = AppUpdater.canSelfInstall,
+			checked = AppUpdater.canSelfInstall && preferenceManager.autoUpdate,
+			onCheckedChange = { enabled ->
+				appUpdater.setAutoUpdate(enabled)
+				if (enabled && !canInstallPackages) {
+					openInstallPermissionSettings()
+				}
+			},
+			shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 3)
+		)
+		SegmentedListItem(
+			onClick = {
+				if (checking) return@SegmentedListItem
+				checking = true
+				scope.launch {
+					when (appUpdater.checkNow()) {
+						false -> snackBarManager.notify(R.string.notice_up_to_date)
+						null -> snackBarManager.notify(R.string.notice_update_check_failed)
+						true -> Unit // the update sheet takes over
+					}
+					checking = false
+				}
+			},
+			enabled = !checking,
+			shapes = SegmentedListItemDefaults.segmentedShapes(index = 2, count = 3),
+			supportingContent = {
+				Text(
+					stringResource(
+						if (checking) R.string.info_checking_for_updates
+						else R.string.subtitle_check_now
+					)
+				)
+			}
+		) {
+			Text(stringResource(R.string.action_check_now))
+		}
+	}
 }
 
 @Composable

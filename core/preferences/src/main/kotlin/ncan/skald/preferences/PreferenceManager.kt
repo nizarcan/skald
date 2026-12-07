@@ -121,6 +121,7 @@ public class PreferenceManager(
 	var nowPlayingCoverArtAction by preference(CoverArtTapAction.ShowLyrics)
 	var nowPlayingShowTimeRemaining by preference(false)
 	var checkForUpdates by preference(true)
+	var autoUpdate by preference(false)
 	var explicitContentPlayback by preference(ExplicitContentPlayback.Allowed)
 	var autoFillQueue by preference(false)
 	var shushQueueDuplicateDialog by preference(false)

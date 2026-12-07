@@ -129,7 +129,7 @@
 	<string name="subtitle_gapless_playback">Experimental. Requires a restart. May conflict with audio offload on some devices</string>
 	<string name="subtitle_audio_offload">Experimental. Requires a restart. May conflict with gapless playback on some devices</string>
 	<string name="subtitle_now_playing_background_style">Choose static if you have performance issues</string>
-	<string name="subtitle_check_for_updates">Check Codeberg for updates when the app opens</string>
+	<string name="subtitle_check_for_updates">Check GitHub for updates when the app opens</string>
 	<string name="subtitle_offline_mode">Dictates when the app should go into an offline mode</string>
 	<string name="subtitle_streaming_quality">Adjust the quality of streamed music</string>
 	<string name="subtitle_download_quality">Adjust the quality of downloaded music</string>
@@ -727,4 +727,26 @@
 		<item quantity="one">%d book</item>
 		<item quantity="other">%d books</item>
 	</plurals>
+
+	<!-- app updates -->
+	<string name="title_updates">Updates</string>
+	<string name="option_auto_update">Install updates automatically</string>
+	<string name="subtitle_auto_update">Download new stable releases in the background and install them while Skald isn\'t in use</string>
+	<string name="subtitle_auto_update_needs_permission">Allow Skald to install apps to update without asking, otherwise you\'ll be prompted</string>
+	<string name="subtitle_auto_update_unavailable">Not available in debug builds</string>
+	<string name="action_check_now">Check for updates now</string>
+	<string name="subtitle_check_now">Look for a newer stable release on GitHub</string>
+	<string name="info_checking_for_updates">Checking…</string>
+	<string name="notice_up_to_date">Skald is up to date</string>
+	<string name="notice_update_check_failed">Couldn\'t check for updates</string>
+	<string name="action_retry_update">Try again</string>
+	<string name="action_view_release">View on GitHub</string>
+	<string name="info_update_downloading">Downloading… %1$d%%</string>
+	<string name="info_update_installing">Installing…</string>
+	<string name="notice_update_ready">Update ready to install</string>
+	<string name="info_update_ready">Tap to install Skald %1$s</string>
+	<string name="notice_update_failed">Update failed</string>
+	<string name="info_update_failed">Skald couldn\'t install the update</string>
+	<string name="notice_app_updated">Skald was updated</string>
+	<string name="info_app_updated">You\'re now on %1$s</string>
 </resources>

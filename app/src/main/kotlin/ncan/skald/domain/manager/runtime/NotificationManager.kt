@@ -9,11 +9,13 @@ package ncan.skald.domain.manager.runtime
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
+import android.app.PendingIntent
 import android.content.Context
 import android.media.AudioAttributes
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE
+import ncan.skald.BuildConfig
 import ncan.skald.R
 import android.app.NotificationManager as AndroidNotificationManager
 
@@ -22,6 +24,7 @@ object NotificationIds {
 	const val DOWNLOAD_LIBRARY = 1001
 	const val SYNC_LIBRARY = 1002
 	const val DOWNLOAD_MIGRATION = 1003
+	const val APP_UPDATE = 1004
 }
 
 object NotificationStringIds {
@@ -30,6 +33,7 @@ object NotificationStringIds {
 	const val CHANNEL_MEDIA_SESSION_ID = "media_session"
 	const val CHANNEL_SYNC_ID = "library_sync"
 	const val CHANNEL_DOWNLOAD_ID = "music_downloads"
+	const val CHANNEL_APP_UPDATE_ID = "app_updates"
 }
 
 class NotificationManager(
@@ -89,6 +93,15 @@ class NotificationManager(
 				group = NotificationStringIds.CHANNEL_GROUP_BACKGROUND_ACTIVITIES
 			}
 
+			val appUpdateChannel = NotificationChannel(
+				NotificationStringIds.CHANNEL_APP_UPDATE_ID,
+				"App updates",
+				AndroidNotificationManager.IMPORTANCE_DEFAULT
+			).apply {
+				description = "Notifications about new Skald versions"
+				group = NotificationStringIds.CHANNEL_GROUP_BACKGROUND_ACTIVITIES
+			}
+
 			deleteOrphanNotificationChannels()
 
 			notificationManager.apply {
@@ -100,10 +113,11 @@ class NotificationManager(
 				)
 
 				createNotificationChannels(
-					listOf(
+					listOfNotNull(
 						mediaSessionChannel,
 						syncChannel,
-						downloadChannel
+						downloadChannel,
+						appUpdateChannel.takeIf { !BuildConfig.FDROID }
 					)
 				)
 			}
@@ -111,10 +125,11 @@ class NotificationManager(
 	}
 
 	fun deleteOrphanNotificationChannels() {
-		val currentChannels = listOf(
+		val currentChannels = listOfNotNull(
 			NotificationStringIds.CHANNEL_SYNC_ID,
 			NotificationStringIds.CHANNEL_MEDIA_SESSION_ID,
-			NotificationStringIds.CHANNEL_DOWNLOAD_ID
+			NotificationStringIds.CHANNEL_DOWNLOAD_ID,
+			NotificationStringIds.CHANNEL_APP_UPDATE_ID.takeIf { !BuildConfig.FDROID }
 		)
 
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -154,6 +169,63 @@ class NotificationManager(
 			.setOnlyAlertOnce(true)
 			.setProgress(100, (progress * 100).toInt(), indeterminate)
 			.build()
+	}
+
+	/** The update is downloaded and the system needs the user to confirm the install. */
+	fun showUpdateReadyNotification(version: String?, contentIntent: PendingIntent) {
+		showAppUpdateNotification(
+			title = context.getString(R.string.notice_update_ready),
+			message = context.getString(R.string.info_update_ready, version ?: ""),
+			contentIntent = contentIntent
+		)
+	}
+
+	fun showUpdateFailedNotification(reason: String?) {
+		showAppUpdateNotification(
+			title = context.getString(R.string.notice_update_failed),
+			message = reason ?: context.getString(R.string.info_update_failed),
+			contentIntent = launchAppIntent()
+		)
+	}
+
+	fun showUpdatedNotification(version: String) {
+		showAppUpdateNotification(
+			title = context.getString(R.string.notice_app_updated),
+			message = context.getString(R.string.info_app_updated, version),
+			contentIntent = launchAppIntent()
+		)
+	}
+
+	private fun showAppUpdateNotification(
+		title: String,
+		message: String,
+		contentIntent: PendingIntent?
+	) {
+		val notification = NotificationCompat.Builder(
+			context,
+			NotificationStringIds.CHANNEL_APP_UPDATE_ID
+		)
+			.setSmallIcon(R.drawable.ic_skald)
+			.setContentTitle(title)
+			.setContentText(message)
+			.setStyle(NotificationCompat.BigTextStyle().bigText(message))
+			.setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+			.setContentIntent(contentIntent)
+			.setAutoCancel(true)
+			.build()
+		// silently dropped by the system when notifications are not allowed
+		notificationManager.notify(NotificationIds.APP_UPDATE, notification)
+	}
+
+	private fun launchAppIntent(): PendingIntent? {
+		val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+			?: return null
+		return PendingIntent.getActivity(
+			context,
+			0,
+			intent,
+			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+		)
 	}
 
 	fun cancelNotification(id: Int) {
