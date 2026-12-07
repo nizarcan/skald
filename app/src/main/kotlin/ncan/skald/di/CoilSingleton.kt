@@ -12,8 +12,12 @@ import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
 import coil3.intercept.Interceptor
 import coil3.network.ktor3.KtorNetworkFetcherFactory
+import coil3.decode.DataSource
+import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import coil3.request.ImageResult
+import coil3.request.SuccessResult
 import coil3.request.transitionFactory
 import coil3.serviceLoaderEnabled
 import coil3.size.Dimension
@@ -55,12 +59,13 @@ class CoilSingleton(
 		override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
 			val request = chain.request
 			val width = chain.size.width
-			val newRequest = if (width is Dimension.Pixels && request.data is String) {
+			val targetPx = (width as? Dimension.Pixels)?.let { pixels -> sizes.minBy { abs(it - pixels.px) } }
+			val sizedRequest = if (width is Dimension.Pixels && request.data is String) {
 				val url = (request.data as String).replace(
 					Regex("[?&]size=[0-9]+"), ""
 				)
 
-				val targetSize = sizes.minBy { abs(it - width.px) }.toString()
+				val targetSize = targetPx.toString()
 
 				val uri = url.toUri()
 				val idParam = uri.getQueryParameter("id")
@@ -94,9 +99,9 @@ class CoilSingleton(
 					}
 				}
 
-				// Memory keys stay size independent: the same cover at a different bucket can reuse
-				// a larger cached bitmap (Coil validates the size before using it). Disk keys stay
-				// bucketed exactly as before so existing caches keep hitting.
+				// Memory keys stay size independent so the same cover at a smaller bucket can reuse
+				// a larger cached bitmap, see `guardMemoryRead` for the other direction. Disk keys
+				// stay bucketed exactly as before so existing caches keep hitting.
 				val builder = request.newBuilder().data(finalData)
 				request.diskCacheKey?.let {
 					builder.diskCacheKey(finalCacheKey)
@@ -105,7 +110,51 @@ class CoilSingleton(
 			} else {
 				request
 			}
-			return chain.withRequest(newRequest).proceed()
+
+			val memoryKey = request.memoryCacheKey?.let { MemoryCache.Key(it, request.memoryCacheKeyExtras) }
+				?: return chain.withRequest(sizedRequest).proceed()
+
+			val requiredPx = targetPx ?: CoverResolutionTracker.ORIGINAL_PX
+			val newRequest = guardMemoryRead(sizedRequest, memoryKey, requiredPx)
+			val result = chain.withRequest(newRequest).proceed()
+			if (
+				result is SuccessResult &&
+				result.dataSource != DataSource.MEMORY_CACHE &&
+				newRequest.memoryCachePolicy.writeEnabled
+			) {
+				caches.coverResolutions.record(memoryKey, requiredPx, result.image.width, result.image.height)
+			}
+			return result
+		}
+
+		/**
+		 * Coil only checks whether a memory cached bitmap is big enough when it was downsampled while
+		 * decoding. Server resized covers never are, so a thumbnail cached under the shared key would
+		 * be reused for the full size album art. Skip the memory read unless the cached bitmap came
+		 * from a bucket at least as large as this one; the fresh load then replaces it.
+		 */
+		private fun guardMemoryRead(
+			request: ImageRequest,
+			memoryKey: MemoryCache.Key,
+			requiredPx: Int
+		): ImageRequest {
+			val policy = request.memoryCachePolicy
+			if (!policy.readEnabled) return request
+
+			val cached = caches.memoryCache[memoryKey]
+			if (cached == null) {
+				caches.coverResolutions.forget(memoryKey)
+				return request
+			}
+
+			val tracker = caches.coverResolutions
+			if (tracker.canReuse(memoryKey, cached.image.width, cached.image.height, requiredPx)) {
+				return request
+			}
+
+			return request.newBuilder()
+				.memoryCachePolicy(if (policy.writeEnabled) CachePolicy.WRITE_ONLY else CachePolicy.DISABLED)
+				.build()
 		}
 	}
 

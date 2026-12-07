@@ -28,4 +28,6 @@ class CoilCaches(context: Context) {
 			.maxSizePercent(context, 0.15)
 			.build()
 	}
+
+	internal val coverResolutions = CoverResolutionTracker()
 }
