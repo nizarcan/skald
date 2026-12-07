@@ -36,7 +36,8 @@ concurrency:
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
   # every release must be signed with this certificate, otherwise in-app updates break
-  EXPECTED_CERT_SHA256: 9cede69fc1968f74786bc985bee9c3ae2d234296169f469730989df8a1a221d3
+  # (replaced the original key 9cede69f…a221d3 as of v0.2.1)
+  EXPECTED_CERT_SHA256: 1d4fd4d4139aece2c94a3026c37113fcbe409a73b372a241c60a448abbff2426
   NDK_VERSION: 28.2.13676358
   FFMPEG_DIR: vendor/androidx-media/libraries/decoder_ffmpeg/src/main/jni/ffmpeg
 
