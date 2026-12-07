@@ -43,8 +43,8 @@ android {
 		applicationId = "ncan.skald"
 		targetSdk = libs.versions.android.targetSdk.get().toInt()
 		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-		versionCode = 3
-		versionName = "v0.2.1"
+		versionCode = 4
+		versionName = "v0.2.2"
 
 		ndk {
 			abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a"))
