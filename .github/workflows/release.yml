@@ -1,0 +1,224 @@
+name: Release
+
+# Builds, signs and publishes both APKs to a GitHub release.
+#
+# Runs on every pushed `v*` tag. Can also be started by hand for a tag that already exists
+# (Actions > Release > Run workflow), which rebuilds it and replaces the release assets.
+#
+# The tag has to match `versionName` in app/build.gradle.kts. Release notes come from
+# fastlane/metadata/android/en-US/changelogs/<versionCode>.txt on the triggering ref, with
+# GitHub's generated notes as a fallback when that file is missing.
+#
+# Required repository secrets:
+#   KEYSTORE_BASE64    base64 of the release keystore (.jks)
+#   KEYSTORE_PASSWORD  keystore password
+#   KEY_ALIAS          alias of the signing key
+#   KEY_PASSWORD       password of the signing key
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and publish, e.g. v0.2.1
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  # every release must be signed with this certificate, otherwise in-app updates break
+  EXPECTED_CERT_SHA256: 9cede69fc1968f74786bc985bee9c3ae2d234296169f469730989df8a1a221d3
+  NDK_VERSION: 28.2.13676358
+  FFMPEG_DIR: vendor/androidx-media/libraries/decoder_ffmpeg/src/main/jni/ffmpeg
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          submodules: recursive
+
+      # release notes are read from the triggering ref, so notes can be added after tagging
+      - name: Check out release notes
+        uses: actions/checkout@v7
+        with:
+          path: meta
+          sparse-checkout: fastlane/metadata
+
+      - name: Check the tag matches the app version
+        id: version
+        run: |
+          version_name=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+          version_code=$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts)
+          if [ "$version_name" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match versionName $version_name in app/build.gradle.kts"
+            exit 1
+          fi
+          echo "code=$version_code" >> "$GITHUB_OUTPUT"
+          echo "Building $version_name ($version_code)"
+
+      - name: Check signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repository secret $name is not set"
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install NDK
+        run: sdkmanager --install "ndk;$NDK_VERSION" > /dev/null
+
+      - name: Resolve FFmpeg cache key
+        id: ffmpeg-key
+        run: |
+          echo "key=ffmpeg-v1-$NDK_VERSION-$(git -C vendor/androidx-media rev-parse HEAD)-$(git -C "$FFMPEG_DIR" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # building FFmpeg takes most of the run, so keep the result between releases
+      - name: Restore FFmpeg build
+        id: ffmpeg
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ env.FFMPEG_DIR }}/android-libs
+            ${{ env.FFMPEG_DIR }}/config.h
+            ${{ env.FFMPEG_DIR }}/config_components.h
+            ${{ env.FFMPEG_DIR }}/libavutil/avconfig.h
+            ${{ env.FFMPEG_DIR }}/libavutil/ffversion.h
+          key: ${{ steps.ffmpeg-key.outputs.key }}
+
+      - name: Restore Gradle cache
+        id: gradle
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Build signed APKs
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SIGNING_STORE_FILE: ${{ runner.temp }}/release.jks
+          SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$SIGNING_STORE_FILE"
+          ./gradlew :app:assembleDefaultRelease :app:assembleFdroidRelease \
+            --stacktrace --no-daemon --no-watch-fs
+          mkdir -p dist
+          cp app/build/outputs/apk/default/release/Skald.apk dist/
+          cp app/build/outputs/apk/fdroid/release/Skald.fdroid.apk dist/
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Verify signatures
+        id: verify
+        run: |
+          apksigner=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)/apksigner
+          for apk in dist/Skald.apk dist/Skald.fdroid.apk; do
+            digest=$("$apksigner" verify --print-certs "$apk" \
+              | grep -m1 -oE 'certificate SHA-256 digest: [0-9a-f]{64}' | awk '{print $NF}')
+            if [ "$digest" != "$EXPECTED_CERT_SHA256" ]; then
+              echo "::error::$apk is signed with $digest, expected $EXPECTED_CERT_SHA256"
+              exit 1
+            fi
+          done
+          echo "fingerprint=$(echo "$EXPECTED_CERT_SHA256" | sed -E 's/(..)/\1:/g; s/:$//')" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          FINGERPRINT: ${{ steps.verify.outputs.fingerprint }}
+        run: |
+          changelog="meta/fastlane/metadata/android/en-US/changelogs/$VERSION_CODE.txt"
+          generate_notes=()
+          if [ -f "$changelog" ]; then
+            cat "$changelog" > notes.md
+            echo >> notes.md
+          else
+            echo "::warning::$changelog not found, using generated release notes"
+            : > notes.md
+            generate_notes=(--generate-notes)
+          fi
+          {
+            echo
+            echo "\`Skald.fdroid.apk\` is the same app without Discord status and the update checker."
+            echo
+            echo "Signing certificate SHA-256: \`$FINGERPRINT\`"
+          } >> notes.md
+
+          # tags with a suffix (v1.0.0-beta1) are prereleases, which the in-app updater ignores
+          release_type=(--latest)
+          if [[ "$TAG" == *-* ]]; then
+            release_type=(--prerelease)
+          fi
+
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/Skald.apk dist/Skald.fdroid.apk --clobber
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" dist/Skald.apk dist/Skald.fdroid.apk \
+              --verify-tag \
+              --title "Skald $TAG" \
+              --notes-file notes.md \
+              "${release_type[@]}" \
+              "${generate_notes[@]}"
+          fi
+
+      - name: Save Gradle cache
+        if: always() && steps.gradle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle.outputs.cache-primary-key }}
+
+      - name: Save FFmpeg build
+        if: always() && steps.ffmpeg.outputs.cache-hit != 'true' && hashFiles(format('{0}/android-libs/**', env.FFMPEG_DIR)) != ''
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ env.FFMPEG_DIR }}/android-libs
+            ${{ env.FFMPEG_DIR }}/config.h
+            ${{ env.FFMPEG_DIR }}/config_components.h
+            ${{ env.FFMPEG_DIR }}/libavutil/avconfig.h
+            ${{ env.FFMPEG_DIR }}/libavutil/ffversion.h
+          key: ${{ steps.ffmpeg-key.outputs.key }}

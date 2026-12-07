@@ -59,4 +59,35 @@ Studio (![run button](https://files.catbox.moe/gr5204.png)).
 | `SIGNING_KEY_ALIAS`      | Which key in the keystore to sign with       |
 | `SIGNING_KEY_PASSWORD`   | Password for that key                        |
 
+### Releasing
+
+Releases are built, signed and published by the [Release workflow](../.github/workflows/release.yml)
+whenever a `v*` tag is pushed.
+
+1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`. The tag must match
+   `versionName` exactly, e.g. `v0.2.1`.
+2. Write the release notes to `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
+   The workflow appends the F-Droid APK note and the signing certificate fingerprint.
+3. Commit as `chore(release): vX.Y.Z`, tag and push:
+
+   ```sh
+   git tag -a vX.Y.Z -m "Skald vX.Y.Z"
+   git push origin master vX.Y.Z
+   ```
+
+Tags with a suffix such as `v1.0.0-beta1` are published as prereleases, which the in-app updater
+skips. To rebuild an existing tag, run the workflow by hand from the Actions tab and enter the tag.
+
+The workflow needs these repository secrets:
+
+| Secret              | Value                              |
+|---------------------|------------------------------------|
+| `KEYSTORE_BASE64`   | The release keystore, base64 coded |
+| `KEYSTORE_PASSWORD` | Keystore's password                |
+| `KEY_ALIAS`         | Alias of the signing key           |
+| `KEY_PASSWORD`      | Password for that key              |
+
+It refuses to publish APKs that are not signed with the release certificate, because users
+could not update to them in place.
+
 [AndroidStudio]: https://developer.android.com/studio
