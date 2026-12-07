@@ -54,7 +54,6 @@ import ncan.skald.domain.sync.SyncActionProcessor
 import ncan.skald.domain.sync.SyncCoordinator
 import ncan.skald.domain.update.AppUpdater
 import ncan.skald.playback.exoplayer.ExoStateHolder
-import ncan.skald.playback.exoplayer.impl.library.AndroidAutoLibrary
 import ncan.skald.playback.exoplayer.impl.cache.SkaldDataSource.SkaldDataSourceFactory
 import ncan.skald.util.network.SkaldDnsResolver
 import ncan.skald.util.network.createOkHttpClient
@@ -184,7 +183,6 @@ val managerModule = module {
 				upstreamFactoryProvider = get()
 			)
 		}
-		scopedOf(::AndroidAutoLibrary)
 		scopedOf(::SkaldDnsResolver).onClose { it?.close() }
 		scopedOf(::ExoStateHolder).onClose { it?.close() }
 	}

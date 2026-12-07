@@ -749,4 +749,11 @@
 	<string name="info_update_failed">Skald couldn\'t install the update</string>
 	<string name="notice_app_updated">Skald was updated</string>
 	<string name="info_app_updated">You\'re now on %1$s</string>
+
+	<string name="car_recent">Recent</string>
+	<string name="car_accounts">Accounts</string>
+	<string name="car_unnamed_playlist">Unnamed playlist</string>
+	<string name="car_live_radio">Live radio</string>
+	<string name="car_sign_in">Open Skald on your phone and sign in to browse your library.</string>
+	<string name="car_load_error">Could not load your library. Check your connection and try again.</string>
 </resources>

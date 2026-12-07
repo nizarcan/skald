@@ -47,6 +47,9 @@ interface ArtistDao {
 	@Query("SELECT COUNT(*) FROM ArtistEntity")
 	suspend fun getArtistCount(): Int
 
+	@Query("SELECT COUNT(*) FROM ArtistEntity")
+	fun observeArtistCount(): Flow<Int>
+
 	@Query("SELECT EXISTS(SELECT 1 FROM ArtistEntity WHERE artistId = :artistId AND starredAt IS NOT NULL)")
 	suspend fun isArtistStarred(artistId: String): Boolean
 

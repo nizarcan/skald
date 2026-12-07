@@ -6,12 +6,10 @@
 
 package ncan.skald.playback.exoplayer
 
-import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
-import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import androidx.annotation.OptIn
@@ -52,7 +50,10 @@ import androidx.media3.extractor.ts.AdtsExtractor
 import androidx.media3.extractor.wav.WavExtractor
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,8 +80,6 @@ import ncan.skald.playback.exoplayer.impl.AudiobookChapterControls
 import ncan.skald.playback.exoplayer.impl.AudiobookForwardingPlayer
 import ncan.skald.playback.exoplayer.impl.BetterShuffleOrder
 import ncan.skald.playback.exoplayer.impl.cache.SkaldDataSource
-import ncan.skald.playback.exoplayer.impl.library.AndroidAutoLibrary
-import ncan.skald.playback.exoplayer.impl.library.MediaSessionCallback
 import ncan.skald.playback.exoplayer.impl.listeners.ExoDiscordIntegration
 import ncan.skald.playback.exoplayer.impl.listeners.ExoDiscordIntegrationImpl
 import ncan.skald.playback.exoplayer.impl.listeners.AudiobookProgressExoListener
@@ -94,6 +93,9 @@ import ncan.skald.discord.CoverArtUploadManager
 import ncan.skald.domain.repository.AlbumRepository
 import ncan.skald.domain.repository.AudiobookChapterRepository
 import ncan.skald.domain.repository.SongRepository
+import ncan.skald.database.dao.AlbumDao
+import ncan.skald.util.Logger
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 
@@ -102,7 +104,6 @@ class ExoStateHolder(
 	private val context: Context,
 	private val preferenceManager: PreferenceManager,
 	private val dataSource: SkaldDataSource.SkaldDataSourceFactory,
-	private val androidAutoLibrary: AndroidAutoLibrary,
 	private val stateRepository: PlayerStateRepository,
 	private val equalizerManager: EqualizerManager,
 	private val reachability: ReachabilityFlow,
@@ -115,6 +116,7 @@ class ExoStateHolder(
 	private val songRepository: SongRepository,
 	private val albumRepository: AlbumRepository,
 	private val coverArtUploadManager: CoverArtUploadManager,
+	private val albumDao: AlbumDao,
 	accountSession: AccountSession
 ) : AutoCloseable {
 	private val mutex = Mutex()
@@ -141,10 +143,27 @@ class ExoStateHolder(
 
 	// ExoPlaybackService and AudioGainManager depends on these fields below
 	lateinit var player: ExoPlayer
-	lateinit var mediaSession: MediaLibraryService.MediaLibrarySession
-	private var mediaSessionCallback: MediaSessionCallback? = null
 
-	var onSessionReleased: ((MediaLibraryService.MediaLibrarySession) -> Unit)? = null
+	/** What the media session exposes: chapter aware for books, the plain player otherwise. */
+	lateinit var sessionPlayer: Player
+		private set
+
+	/**
+	 * The playback service owns one long lived media session (Android Auto stays bound to it across
+	 * account switches) and attaches the active account's player to it. Set by the service while
+	 * this holder is the attached one.
+	 */
+	@Volatile
+	var attachedSession: MediaLibraryService.MediaLibrarySession? = null
+
+	/** Called on the main thread after [initState] built a new player. */
+	var onPlayerCreated: ((ExoStateHolder) -> Unit)? = null
+
+	/** Called on the main thread right before the player is released, so it can be detached. */
+	var onPlayerReleasing: ((ExoStateHolder) -> Unit)? = null
+
+	val isPlayerReady: Boolean
+		get() = isInitialized
 
 	val gainProcessor = ExoAudioGainProcessor()
 
@@ -406,11 +425,20 @@ class ExoStateHolder(
 				player.addListener(object : Player.Listener {
 					override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
 						shuffleEnabled = shuffleModeEnabled
-						mediaSession.setCustomLayout(makeButtons(player))
+						attachedSession?.setCustomLayout(makeButtons(player))
 					}
 
 					override fun onRepeatModeChanged(repeatMode: Int) {
-						mediaSession.setCustomLayout(makeButtons(player))
+						attachedSession?.setCustomLayout(makeButtons(player))
+					}
+
+					// only real listening counts, not a queue restored in the paused state
+					override fun onIsPlayingChanged(isPlaying: Boolean) {
+						if (isPlaying) markAlbumPlayed(player.currentMediaItem)
+					}
+
+					override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+						if (player.isPlaying) markAlbumPlayed(mediaItem)
 					}
 				})
 
@@ -533,63 +561,91 @@ class ExoStateHolder(
 		)
 	}
 
-	private suspend fun createMediaSession(): MediaLibraryService.MediaLibrarySession =
-		mutex.withLock {
-			val sessionIntent = context.packageManager
-				.getLaunchIntentForPackage(context.packageName)
-				?.apply {
-					flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or
-						Intent.FLAG_ACTIVITY_CLEAR_TOP
-				}
-
-			val sessionPendingIntent = PendingIntent.getActivity(
-				context,
-				0,
-				sessionIntent,
-				PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-			)
-
-			this.player.let { exoPlayer ->
-				val callback = MediaSessionCallback(
-					stateRepository,
-					instance = exoPlayer,
-					library = androidAutoLibrary,
-					onSkipBack = {
-						chapterControls?.skipBackward(preferenceManager.skipBackSeconds.seconds)
-					},
-					onSkipForward = {
-						chapterControls?.skipForward(preferenceManager.skipForwardSeconds.seconds)
-					}
-				)
-				mediaSessionCallback = callback
-
-				val sessionPlayer = AudiobookForwardingPlayer(
-					delegate = exoPlayer,
-					controls = requireNotNull(chapterControls) {
-						"chapter controls must exist before the media session"
-					},
-					// Captured when the session is built; this must become dynamic once account
-					// switching lands.
-					isBook = sessionManager.progress != null
-				)
-
-				mediaSession = MediaLibraryService.MediaLibrarySession.Builder(
-					context,
-					sessionPlayer,
-					callback
-				)
-					.setPeriodicPositionUpdateEnabled(false) // fix android auto queue randomly jumping to the top
-					.setSessionActivity(sessionPendingIntent)
-					.setCustomLayout(makeButtons(exoPlayer))
-					.build()
-			}
-
-			return mediaSession
-		}
+	private fun createSessionPlayer(exoPlayer: ExoPlayer): Player = AudiobookForwardingPlayer(
+		delegate = exoPlayer,
+		controls = requireNotNull(chapterControls) {
+			"chapter controls must exist before the session player"
+		},
+		// fixed per account: every account owns its own holder and player
+		isBook = sessionManager.progress != null
+	)
 
 	/**
-	 * Called by the playback service: builds the player and media session once, no matter how many
-	 * controllers bind (and after a switch has replaced the previous holder).
+	 * Music servers don't all report play history, so remember the album locally for the Recent
+	 * shelves (phone and Android Auto). Book accounts mirror server progress instead.
+	 */
+	private fun markAlbumPlayed(mediaItem: MediaItem?) {
+		if (sessionManager.progress != null) return
+		val albumId = mediaItem?.mediaMetadata?.extras?.getString(ALBUM_ID_EXTRA) ?: return
+		listenerScope.launch(Dispatchers.IO) {
+			runCatching { albumDao.setAlbumLastPlayedAt(albumId, Clock.System.now()) }
+				.onFailure { Logger.w(TAG, "Could not mark album $albumId as played", it) }
+		}
+	}
+
+	/** Buttons for the media session's custom layout (notification, Android Auto). */
+	fun customLayout(): List<CommandButton> = makeButtons(player)
+
+	/** Handles the custom session commands sent to the attached session. */
+	fun handleCustomCommand(
+		session: MediaSession,
+		action: String,
+		args: Bundle
+	): SessionResult {
+		if (!isInitialized) return SessionResult(SessionError.ERROR_INVALID_STATE)
+
+		when (action) {
+			COMMAND_SHUFFLE -> {
+				val enabled = args.getBoolean(SHUFFLE_ENABLED_KEY, !player.shuffleModeEnabled)
+
+				args.getIntArray(SHUFFLE_ORDER_KEY)
+					?.takeIf { it.size == player.mediaItemCount }
+					?.let { player.shuffleOrder = BetterShuffleOrder(it) }
+
+				player.shuffleModeEnabled = enabled
+
+				session.broadcastCustomCommand(
+					SessionCommand(COMMAND_SHUFFLE_STATE, Bundle.EMPTY),
+					Bundle().apply {
+						putBoolean(SHUFFLE_ENABLED_KEY, enabled)
+						putIntArray(SHUFFLE_ORDER_KEY, player.shuffleOrder.toIntArray())
+					}
+				)
+			}
+
+			COMMAND_REPEAT -> {
+				player.repeatMode = when (player.repeatMode) {
+					Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+					Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+					else -> Player.REPEAT_MODE_OFF
+				}
+			}
+
+			COMMAND_SKIP_BACK ->
+				chapterControls?.skipBackward(preferenceManager.skipBackSeconds.seconds)
+
+			COMMAND_SKIP_FORWARD ->
+				chapterControls?.skipForward(preferenceManager.skipForwardSeconds.seconds)
+
+			else -> return SessionResult(SessionError.ERROR_NOT_SUPPORTED)
+		}
+
+		return SessionResult(SessionResult.RESULT_SUCCESS)
+	}
+
+	private fun androidx.media3.exoplayer.source.ShuffleOrder.toIntArray(): IntArray {
+		val order = IntArray(length)
+		var index = firstIndex
+		for (position in order.indices) {
+			order[position] = index
+			index = getNextIndex(index)
+		}
+		return order
+	}
+
+	/**
+	 * Called by the playback service: builds the player once, no matter how many controllers bind
+	 * (and after a switch has replaced the previous holder).
 	 */
 	fun ensureInitialized(): ExoStateHolder {
 		if (!isInitialized) initState()
@@ -600,7 +656,7 @@ class ExoStateHolder(
 		if (isInitialized) return@runBlocking
 
 		createPlayerInstance()
-		createMediaSession()
+		sessionPlayer = createSessionPlayer(player)
 
 		// the service can start without the UI, so restore the last mode here too
 		val savedState = stateRepository.getState()
@@ -612,16 +668,23 @@ class ExoStateHolder(
 			player.currentMediaItemIndex
 		)
 
-		isInitialized = !isInitialized
+		isInitialized = true
+		onPlayerCreated?.invoke(this@ExoStateHolder)
 	}
 
 	suspend fun flushAudiobookProgress() {
 		progressListener?.flushForSwitch()
 	}
 
+	/** Releases the player (the service owned media session stays alive). */
 	@Synchronized
-	fun destroySession() {
+	fun releasePlayer() {
 		if (!isInitialized) return
+
+		// let the service move its session off this player before it is released
+		runCatching { onPlayerReleasing?.invoke(this) }
+			.onFailure { Logger.e(TAG, "Could not detach the player from the session", it) }
+		attachedSession = null
 
 		equalizerJob?.cancel()
 		equalizerJob = null
@@ -637,27 +700,19 @@ class ExoStateHolder(
 		discordIntegration?.release()
 		discordIntegration = null
 
-		onSessionReleased?.invoke(mediaSession)
-
-		mediaSessionCallback?.release()
-		mediaSessionCallback = null
-
-		mediaSession.let {
-			it.player.stop()
-			it.player.release()
-			it.release()
-		}
-		isInitialized = !isInitialized
+		player.stop()
+		player.release()
+		isInitialized = false
 	}
 
 	override fun close() {
-		runCatching { destroySession() }
+		runCatching { releasePlayer() }
 		runCatching { listenerScope.cancel() }
 	}
 
 	fun restartPlayback() {
 		if (!isInitialized) return
-		destroySession()
+		releasePlayer()
 		initState()
 	}
 
@@ -677,7 +732,12 @@ class ExoStateHolder(
 	}
 
 	companion object {
+		private const val TAG = "ExoStateHolder"
+
 		const val COMMAND_SHUFFLE = "COMMAND_SHUFFLE"
+		const val COMMAND_SHUFFLE_STATE = "COMMAND_SHUFFLE_STATE"
+		const val SHUFFLE_ORDER_KEY = "shuffle_order"
+		const val SHUFFLE_ENABLED_KEY = "shuffle_enabled"
 		const val COMMAND_REPEAT = "COMMAND_REPEAT"
 		const val COMMAND_SKIP_BACK = "COMMAND_SKIP_BACK"
 		const val COMMAND_SKIP_FORWARD = "COMMAND_SKIP_FORWARD"

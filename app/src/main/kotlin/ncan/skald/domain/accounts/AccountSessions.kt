@@ -161,11 +161,12 @@ class AccountSessions(
 			}
 		}.onFailure { Logger.e(TAG, "Could not cancel downloads before switching", it) }
 
-		// releasing the old player stack here keeps the media session from outliving the account
+		// release the old player stack here; the service keeps its media session (and Android Auto's
+		// connection to it) and attaches the next account's player once the switch is emitted
 		runCatching { session.createdOrNull(PlayerRepository::class)?.close() }
 			.onFailure { Logger.e(TAG, "Could not release the player", it) }
-		runCatching { session.createdOrNull(ExoStateHolder::class)?.destroySession() }
-			.onFailure { Logger.e(TAG, "Could not destroy the media session", it) }
+		runCatching { session.createdOrNull(ExoStateHolder::class)?.releasePlayer() }
+			.onFailure { Logger.e(TAG, "Could not release the session player", it) }
 	}
 
 	private suspend fun prewarm(session: AccountSession) = withContext(Dispatchers.IO) {

@@ -147,6 +147,12 @@ interface AudiobookDao {
 	@Query("SELECT * FROM BookProgressEntity WHERE isFinished = 0 ORDER BY lastUpdate DESC")
 	fun getUnfinishedProgress(): Flow<List<BookProgressEntity>>
 
+	@Query("SELECT * FROM BookProgressEntity")
+	suspend fun getAllProgress(): List<BookProgressEntity>
+
+	@Query("SELECT * FROM BookProgressEntity")
+	fun observeAllProgress(): Flow<List<BookProgressEntity>>
+
 	companion object {
 		const val BOOK_QUERY = """
 			SELECT

@@ -78,6 +78,27 @@ interface AlbumDao {
 	@Query("UPDATE AlbumEntity SET lastPlayedAt = :lastPlayedAt WHERE albumId = :albumId")
 	suspend fun setAlbumLastPlayedAt(albumId: String, lastPlayedAt: Instant?)
 
+	@Query("""
+		SELECT * FROM AlbumEntity WHERE lastPlayedAt IS NOT NULL
+		ORDER BY lastPlayedAt DESC, albumId LIMIT 100
+	""")
+	suspend fun getRecentAlbums(): List<AlbumEntity>
+
+	@Query("""
+		SELECT albumId FROM AlbumEntity WHERE lastPlayedAt IS NOT NULL
+		ORDER BY lastPlayedAt DESC, albumId LIMIT 100
+	""")
+	fun observeRecentAlbumIds(): Flow<List<String>>
+
+	@Query("SELECT COUNT(albumId) FROM AlbumEntity")
+	fun observeAlbumCount(): Flow<Int>
+
+	@Query("""
+		SELECT * FROM AlbumEntity ORDER BY name COLLATE NOCASE, albumId
+		LIMIT :limit OFFSET :offset
+	""")
+	suspend fun getBrowsableAlbums(limit: Int, offset: Long): List<AlbumEntity>
+
 	@Query("UPDATE AlbumEntity SET lastPlayedAt = NULL WHERE lastPlayedAt IS NOT NULL")
 	suspend fun clearLastPlayedAt()
 

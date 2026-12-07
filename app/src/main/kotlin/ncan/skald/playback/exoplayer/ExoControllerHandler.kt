@@ -55,9 +55,9 @@ import ncan.skald.playback.exoplayer.impl.cache.SkaldDataSource
 import ncan.skald.playback.exoplayer.impl.cache.SkaldDataSource.Companion.HQ_ARTWORK_SIZE
 import ncan.skald.playback.exoplayer.impl.cache.SkaldDataSource.Companion.buildCoverUri
 import ncan.skald.playback.exoplayer.impl.cache.SkaldDataSource.Companion.buildSongUri
-import ncan.skald.playback.exoplayer.impl.library.MediaSessionCallback.Companion.COMMAND_SHUFFLE_STATE
-import ncan.skald.playback.exoplayer.impl.library.MediaSessionCallback.Companion.SHUFFLE_ENABLED_KEY
-import ncan.skald.playback.exoplayer.impl.library.MediaSessionCallback.Companion.SHUFFLE_ORDER_KEY
+import ncan.skald.playback.exoplayer.ExoStateHolder.Companion.COMMAND_SHUFFLE_STATE
+import ncan.skald.playback.exoplayer.ExoStateHolder.Companion.SHUFFLE_ENABLED_KEY
+import ncan.skald.playback.exoplayer.ExoStateHolder.Companion.SHUFFLE_ORDER_KEY
 import ncan.skald.ui.core.PlayerUiState
 import ncan.skald.ui.core.QueueSong
 import ncan.skald.ui.core.toDomainSong

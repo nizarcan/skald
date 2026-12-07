@@ -12,6 +12,7 @@ import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Transaction
+import kotlinx.coroutines.flow.Flow
 import ncan.skald.database.entity.RadioEntity
 import ncan.skald.util.Logger
 
@@ -23,6 +24,15 @@ interface RadioDao {
 
 	@Query("SELECT * FROM RadioEntity ORDER BY name ASC")
 	fun getRadios(): PagingSource<Int, RadioEntity>
+
+	@Query("SELECT * FROM RadioEntity ORDER BY name COLLATE NOCASE, radioId")
+	suspend fun getAllRadios(): List<RadioEntity>
+
+	@Query("SELECT COUNT(*) FROM RadioEntity")
+	fun observeRadioCount(): Flow<Int>
+
+	@Query("SELECT * FROM RadioEntity WHERE radioId = :radioId LIMIT 1")
+	suspend fun getRadioById(radioId: String): RadioEntity?
 
 	@Query("DELETE FROM RadioEntity WHERE radioId = :radioId")
 	suspend fun deleteRadio(radioId: String)

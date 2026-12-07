@@ -14,6 +14,7 @@ import androidx.room3.Query
 import androidx.room3.RawQuery
 import androidx.room3.RoomRawQuery
 import androidx.room3.Transaction
+import kotlinx.coroutines.flow.Flow
 import ncan.skald.database.entity.PlayableSongRow
 import ncan.skald.database.entity.PlaylistEntity
 import ncan.skald.database.entity.PlaylistSongCrossRef
@@ -38,6 +39,9 @@ interface PlaylistDao {
 
 	@Query("SELECT COUNT(*) FROM PlaylistEntity")
 	suspend fun getPlaylistCount(): Int
+
+	@Query("SELECT COUNT(*) FROM PlaylistEntity")
+	fun observePlaylistCount(): Flow<Int>
 
 	@Insert(onConflict = OnConflictStrategy.REPLACE)
 	suspend fun insertPlaylist(playlist: PlaylistEntity)
